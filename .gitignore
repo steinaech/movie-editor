@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+tools/
+temp/
+*.mp4
+*.webm
+*.wmv
+*.avi
+*.mkv

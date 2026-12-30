@@ -1,0 +1,31 @@
+<Window x:Class="MovieEditor.App.ShortcutsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
+        Title="Keyboard Shortcuts"
+        Width="480"
+        Height="480"
+        WindowStartupLocation="CenterOwner"
+        Background="#F8FAFC"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" x:Name="PromptText" FontSize="12" Foreground="#475569" Margin="0,0,0,10"
+                   Text="Select a shortcut and click Rebind, then press the new key combination." />
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="RebindButton" Content="Rebind Selected" Padding="12,5" Click="Rebind_Click" />
+            <Button Content="Reset Defaults" Padding="12,5" Margin="8,0,0,0" Click="Reset_Click" />
+            <Button Content="Save" Padding="16,5" Margin="14,0,0,0" FontWeight="SemiBold" Click="Save_Click" />
+            <Button Content="Cancel" Padding="12,5" Margin="8,0,0,0" IsCancel="True" />
+        </StackPanel>
+
+        <ListView x:Name="ShortcutsList" automation:AutomationProperties.Name="Keyboard shortcuts list">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="Action" Width="250" DisplayMemberBinding="{Binding ActionName}" />
+                    <GridViewColumn Header="Shortcut" Width="165" DisplayMemberBinding="{Binding Gesture}" />
+                </GridView>
+            </ListView.View>
+        </ListView>
+    </DockPanel>
+</Window>

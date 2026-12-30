@@ -1,0 +1,563 @@
+<Window x:Class="MovieEditor.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MovieEditor.App"
+        xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
+        Title="movie-editor"
+        Width="1280"
+        Height="820"
+        MinWidth="900"
+        MinHeight="620"
+        Background="#F4F6F9"
+        AllowDrop="True"
+        Drop="Window_Drop"
+        DragOver="Window_DragOver"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <Style x:Key="ToolbarToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#C4C9D2" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#1B222C" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="#DBEAFE" />
+                    <Setter Property="BorderBrush" Value="#2563EB" />
+                    <Setter Property="Foreground" Value="#1E3A8A" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="240" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="318" MinHeight="225" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 1. Top Menu Bar (Movie Maker structure) -->
+        <Menu Grid.Row="0" Background="#FFFFFF" BorderBrush="#DCE2EC" BorderThickness="0,0,0,1" Padding="4,2">
+            <MenuItem Header="_File">
+                <MenuItem Header="_New Project" Click="NewProject_Click" />
+                <MenuItem Header="_Open Project..." InputGestureText="Ctrl+O" Click="OpenProject_Click" />
+                <MenuItem Header="Import _Windows Movie Maker Project (.wlmp, .mswmm)..." Click="ImportMovieMakerProject_Click" />
+                <MenuItem Header="_Save Project" InputGestureText="Ctrl+S" Click="SaveProject_Click" />
+                <MenuItem Header="Save Project _As..." Click="SaveProjectAs_Click" />
+                <Separator />
+                <MenuItem Header="_Import Media..." InputGestureText="Ctrl+I" Click="ImportMedia_Click" />
+                <MenuItem Header="Import _Music / Audio..." Click="ImportMusic_Click" />
+                <Separator />
+                <MenuItem Header="_Export (MP4)..." InputGestureText="Ctrl+E" Click="SaveMovie_Click" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="Exit_Click" />
+            </MenuItem>
+
+            <MenuItem Header="_Edit">
+                <MenuItem x:Name="MenuUndo" Header="_Undo" InputGestureText="Ctrl+Z" Click="Undo_Click" />
+                <MenuItem x:Name="MenuRedo" Header="_Redo" InputGestureText="Ctrl+Y" Click="Redo_Click" />
+                <Separator />
+                <MenuItem Header="_Split Clip" InputGestureText="S" Click="Split_Click" />
+                <MenuItem Header="_Delete" InputGestureText="Del" Click="DeleteSelected_Click" />
+                <MenuItem Header="Delete and _Close Up" InputGestureText="Shift+Del" Click="DeleteAndCloseUp_Click" />
+                <Separator />
+                <MenuItem Header="_Keyboard Shortcuts..." Click="Shortcuts_Click" />
+            </MenuItem>
+
+            <MenuItem Header="_Clip">
+                <MenuItem Header="Trim _Start to Playhead" Click="TrimStartToPlayhead_Click" />
+                <MenuItem Header="Trim _End to Playhead" Click="TrimEndToPlayhead_Click" />
+                <MenuItem Header="Set Exact _Length..." Click="SetExactLengthMenu_Click" />
+                <MenuItem Header="Toggle _Slip Mode (Pan Inside Clip)" InputGestureText="Alt+Drag" Click="ToggleSlipMode_Click" />
+                <MenuItem Header="Slip _Earlier (1 Frame)" Click="SlipEarlier_Click" />
+                <MenuItem Header="Slip _Later (1 Frame)" Click="SlipLater_Click" />
+                <MenuItem Header="Toggle _Ripple Trim (Close Up)" InputGestureText="Shift+Drag" Click="ToggleRippleMode_Click" />
+                <MenuItem Header="Toggle S_napping" InputGestureText="Hold Ctrl" Click="ToggleSnap_Click" />
+                <Separator />
+                <MenuItem Header="_Unlink Audio" Click="UnlinkAudio_Click" />
+                <MenuItem Header="Toggle _Mute" Click="ToggleMute_Click" />
+                <MenuItem Header="Toggle _Fill and Crop" Click="ToggleFillAndCrop_Click" />
+                <Separator />
+                <MenuItem Header="Close Selected _Gap" Click="CloseSelectedGap_Click" />
+                <MenuItem Header="Close _All Gaps" Click="CloseAllGaps_Click" />
+                <Separator />
+                <MenuItem Header="Add _Title Overlay..." Click="AddTitle_Click" />
+                <MenuItem Header="_Relink Missing Media..." Click="RelinkMissingMedia_Click" />
+            </MenuItem>
+
+            <MenuItem Header="_Project">
+                <MenuItem Header="Project _Settings (Size &amp; Frame Rate)..." Click="ProjectSettings_Click" />
+            </MenuItem>
+
+            <MenuItem Header="_Play">
+                <MenuItem Header="_Play / Pause" InputGestureText="Space" Click="PlayPause_Click" />
+                <MenuItem Header="Previous _Frame" InputGestureText="Left" Click="PrevFrame_Click" />
+                <MenuItem Header="_Next Frame" InputGestureText="Right" Click="NextFrame_Click" />
+                <Separator />
+                <MenuItem Header="Jump to _Start" InputGestureText="Home" Click="JumpStart_Click" />
+                <MenuItem Header="Jump to _End" InputGestureText="End" Click="JumpEnd_Click" />
+            </MenuItem>
+
+            <MenuItem Header="_View">
+                <MenuItem Header="Zoom _In" InputGestureText="Ctrl++" Click="ZoomIn_Click" />
+                <MenuItem Header="Zoom _Out" InputGestureText="Ctrl+-" Click="ZoomOut_Click" />
+                <MenuItem Header="Zoom to _Fit" InputGestureText="Ctrl+0" Click="ZoomFit_Click" />
+                <Separator />
+                <MenuItem Header="Expand / Collapse _Video Track" Click="ToggleVideoExpand_Click" />
+            </MenuItem>
+        </Menu>
+
+        <!-- 2. Short Main Toolbar (Movie Maker: Import Media, Undo, Redo, Save Movie) -->
+        <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#D8DEE8" BorderThickness="0,0,0,1" Padding="10,6">
+            <DockPanel LastChildFill="True">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <Button x:Name="ImportMediaButton" Content="Import Media" FontWeight="SemiBold"
+                            Click="ImportMedia_Click" automation:AutomationProperties.Name="Import Media" />
+                    <Button x:Name="UndoButton" Content="↩ Undo" IsEnabled="False"
+                            Click="Undo_Click" automation:AutomationProperties.Name="Undo" />
+                    <Button x:Name="RedoButton" Content="↪ Redo" IsEnabled="False"
+                            Click="Redo_Click" automation:AutomationProperties.Name="Redo" />
+                    <Button x:Name="SaveMovieButton" Content="Export" FontWeight="SemiBold"
+                            Background="#2563EB" Foreground="#FFFFFF" BorderBrush="#1D4ED8"
+                            Click="SaveMovie_Click" automation:AutomationProperties.Name="Export" />
+                </StackPanel>
+
+                <TextBlock x:Name="ProjectInfoText"
+                           DockPanel.Dock="Right"
+                           VerticalAlignment="Center"
+                           HorizontalAlignment="Right"
+                           Foreground="#475569"
+                           FontSize="12"
+                           Text="1280×720  •  30 fps" />
+            </DockPanel>
+        </Border>
+
+        <!-- 3. Middle Workspace: Left (Collections + Thumbnail Grid) | Right (Preview + Transport) -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="150" MinWidth="120" />
+                <ColumnDefinition Width="320" MinWidth="180" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" MinWidth="360" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Leftmost Narrow Collections List (Imported media, Transitions, Effects) -->
+            <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#D8DEE8" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Collections" FontSize="11" FontWeight="SemiBold"
+                               Foreground="#64748B" Margin="10,8,10,6" />
+                    <ListBox x:Name="CollectionsList" BorderThickness="0" Background="Transparent"
+                             SelectedIndex="0" SelectionChanged="CollectionsList_SelectionChanged"
+                             automation:AutomationProperties.Name="Collections">
+                        <ListBoxItem Padding="10,7" Tag="Media">
+                            <TextBlock Text="🎞  Imported media" FontSize="12.5" />
+                        </ListBoxItem>
+                        <ListBoxItem Padding="10,7" Tag="Transitions">
+                            <TextBlock Text="⇄  Transitions" FontSize="12.5" />
+                        </ListBoxItem>
+                        <ListBoxItem Padding="10,7" Tag="Effects">
+                            <TextBlock Text="★  Effects" FontSize="12.5" />
+                        </ListBoxItem>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Media Thumbnail Grid / Transitions Pane -->
+            <Border Grid.Column="1" Background="#FAFBFD" BorderBrush="#D8DEE8" BorderThickness="0,0,1,0">
+                <Grid>
+                    <!-- Imported Media Grid -->
+                    <DockPanel x:Name="MediaBinPanel">
+                        <Border DockPanel.Dock="Top" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,5">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="+ Add to Timeline" Padding="8,2" Margin="0" FontSize="11"
+                                        Click="AddSelectedMediaToTimeline_Click"
+                                        automation:AutomationProperties.Name="Add selected media to timeline" />
+                                <TextBlock Text="Imported media" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+
+                        <ListBox x:Name="MediaGrid"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseDoubleClick="MediaGrid_DoubleClick"
+                                 PreviewMouseLeftButtonDown="MediaGrid_PreviewMouseDown"
+                                 PreviewMouseMove="MediaGrid_PreviewMouseMove"
+                                 automation:AutomationProperties.Name="Imported media thumbnails">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="134" Margin="5" Padding="4" Background="#FFFFFF"
+                                            BorderBrush="{Binding BorderColor}" BorderThickness="1.2" CornerRadius="3">
+                                        <StackPanel>
+                                            <Grid Height="72" Background="#111827">
+                                                <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                                                <Border Background="#DC2626" Visibility="{Binding MissingVisibility}"
+                                                        VerticalAlignment="Top" HorizontalAlignment="Stretch" Padding="4,2">
+                                                    <TextBlock Text="! MISSING" Foreground="White" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" />
+                                                </Border>
+                                                <Border Background="#AA0F172A" VerticalAlignment="Bottom" HorizontalAlignment="Right" Padding="4,1" Margin="2">
+                                                    <TextBlock Text="{Binding DurationLabel}" Foreground="White" FontSize="9.5" FontFamily="Consolas" />
+                                                </Border>
+                                            </Grid>
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="#1E293B" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"
+                                                       ToolTip="{Binding FilePath}" />
+                                            <TextBlock Text="{Binding CodecLabel}" FontSize="9.5" Foreground="#64748B" TextTrimming="CharacterEllipsis" />
+                                            <Button Content="Find File..." Padding="4,1" Margin="0,4,0,0" FontSize="10"
+                                                    Visibility="{Binding MissingVisibility}"
+                                                    Tag="{Binding MediaId}" Click="FindMissingFileButton_Click" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <TextBlock x:Name="EmptyMediaHint"
+                               Text="Drag video, picture, or audio files here&#x0a;or click Import Media."
+                               Foreground="#64748B"
+                               FontSize="12"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False" />
+
+                    <!-- Transitions Gallery Pane -->
+                    <DockPanel x:Name="TransitionsPanel" Visibility="Collapsed">
+                        <Border DockPanel.Dock="Top" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,5">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Apply to Cut" Padding="8,2" Margin="0" FontSize="11"
+                                        Click="ApplySelectedTransition_Click"
+                                        automation:AutomationProperties.Name="Apply selected transition to cut" />
+                                <TextBlock Text="Transitions" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Top" Text="Drag onto a cut between two clips, or double-click. Overlapping clips also crossfade."
+                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="8,6,8,4" />
+                        <ListBox x:Name="TransitionsGrid"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseDoubleClick="TransitionsGrid_DoubleClick"
+                                 PreviewMouseLeftButtonDown="Gallery_PreviewMouseDown"
+                                 PreviewMouseMove="TransitionsGrid_PreviewMouseMove"
+                                 automation:AutomationProperties.Name="Transitions gallery">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="134" Margin="5" Padding="4" Background="#FFFFFF"
+                                            BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="3">
+                                        <StackPanel>
+                                            <Image Source="{Binding Thumbnail}" Height="68" Stretch="UniformToFill" />
+                                            <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="#1E293B" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <!-- Effects Gallery Pane (Movie Maker 6 style) -->
+                    <DockPanel x:Name="EffectsPanel" Visibility="Collapsed">
+                        <Border DockPanel.Dock="Top" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,5">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Apply to Clip" Padding="8,2" Margin="0" FontSize="11"
+                                        Click="ApplySelectedEffect_Click"
+                                        automation:AutomationProperties.Name="Apply selected effect to video clip" />
+                                <TextBlock Text="Effects" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Top" Text="Drag onto the Effects track or any video clip (or double-click). Double-click an effect clip to tweak its variables."
+                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="8,6,8,4" />
+                        <ListBox x:Name="EffectsGrid"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseDoubleClick="EffectsGrid_DoubleClick"
+                                 PreviewMouseLeftButtonDown="Gallery_PreviewMouseDown"
+                                 PreviewMouseMove="EffectsGrid_PreviewMouseMove"
+                                 automation:AutomationProperties.Name="Effects gallery">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="134" Margin="5" Padding="4" Background="#FFFFFF"
+                                            BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="3">
+                                        <StackPanel>
+                                            <Image Source="{Binding Thumbnail}" Height="68" Stretch="UniformToFill" />
+                                            <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="#1E293B" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Stretch" Background="#E2E8F0" />
+
+            <!-- Right Preview Pane -->
+            <Grid Grid.Column="3" Background="#F4F6F9">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Margin="12,10,12,6" Background="#0F1115" BorderBrush="#262C36" BorderThickness="1" CornerRadius="3">
+                    <Grid>
+                        <Image x:Name="PreviewImage"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               automation:AutomationProperties.Name="Video preview" />
+                        <TextBlock x:Name="EmptyOverlayText"
+                                   Text="Import media to start editing"
+                                   Foreground="#94A3B8"
+                                   FontSize="14"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Preview Transport Bar (Movie Maker layout: Seek bar, Time/Total, Prev, Play, Next, Split) -->
+                <Border Grid.Row="1" Padding="12,2,12,8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <TextBlock x:Name="TimecodeText"
+                                       DockPanel.Dock="Right"
+                                       FontFamily="Consolas"
+                                       FontSize="12.5"
+                                       Foreground="#1F2937"
+                                       VerticalAlignment="Center"
+                                       Margin="10,0,0,0"
+                                       Text="0:00:00.00 / 0:00:00.00" />
+                            <Slider x:Name="ScrubSlider"
+                                    Minimum="0"
+                                    Maximum="1000"
+                                    Value="0"
+                                    IsMoveToPointEnabled="True"
+                                    VerticalAlignment="Center"
+                                    automation:AutomationProperties.Name="Preview seek bar"
+                                    PreviewMouseLeftButtonDown="ScrubSlider_MouseDown"
+                                    PreviewMouseLeftButtonUp="ScrubSlider_MouseUp"
+                                    ValueChanged="ScrubSlider_ValueChanged" />
+                        </DockPanel>
+
+                        <Grid Grid.Row="1">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button x:Name="PrevFrameButton" Content="◀|" Width="42" ToolTip="Previous frame (Left)"
+                                        Click="PrevFrame_Click" automation:AutomationProperties.Name="Previous frame" />
+                                <Button x:Name="PlayPauseButton" Content="▶  Play" MinWidth="98" FontWeight="SemiBold"
+                                        ToolTip="Play / Pause (Space)" Click="PlayPause_Click"
+                                        automation:AutomationProperties.Name="Play or Pause" />
+                                <Button x:Name="NextFrameButton" Content="|▶" Width="42" ToolTip="Next frame (Right)"
+                                        Click="NextFrame_Click" automation:AutomationProperties.Name="Next frame" />
+                            </StackPanel>
+
+                            <Button x:Name="PreviewSplitButton" Content="✂ Split" HorizontalAlignment="Right" Margin="0"
+                                    ToolTip="Split clip at playhead (S)" Click="Split_Click"
+                                    automation:AutomationProperties.Name="Split clip at playhead" />
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Vertical Splitter between Top Workspace and Timeline -->
+        <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" Background="#CBD5E1" />
+
+        <!-- 4. Bottom Timeline Area -->
+        <Border Grid.Row="4" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Timeline Toolbar + Selected Clip Inspector (Discoverability for every action!) -->
+                <Border Grid.Row="0" Background="#F1F5F9" BorderBrush="#D8DEE8" BorderThickness="0,0,0,1" Padding="8,4">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="−" Width="28" Padding="0,2" ToolTip="Zoom Out (Ctrl+-)" Click="ZoomOut_Click"
+                                automation:AutomationProperties.Name="Zoom out timeline" />
+                        <Button Content="+" Width="28" Padding="0,2" ToolTip="Zoom In (Ctrl+=)" Click="ZoomIn_Click"
+                                automation:AutomationProperties.Name="Zoom in timeline" />
+                        <Button Content="Fit" Padding="8,2" ToolTip="Zoom to Fit (Ctrl+0)" Click="ZoomFit_Click"
+                                automation:AutomationProperties.Name="Zoom timeline to fit" />
+
+                        <Border Width="1" Background="#CBD5E1" Margin="4,2,10,2" />
+
+                        <ToggleButton x:Name="SlipModeToggle" Content="⇄ Slip" Style="{StaticResource ToolbarToggleStyle}"
+                                      ToolTip="Slip (pan footage inside fixed clip slot — or hold Alt + drag)"
+                                      Checked="SlipModeToggle_Changed" Unchecked="SlipModeToggle_Changed"
+                                      automation:AutomationProperties.Name="Toggle Slip Mode" />
+                        <ToggleButton x:Name="RippleModeToggle" Content="⇥ Close Up" Style="{StaticResource ToolbarToggleStyle}"
+                                      ToolTip="Trim &amp; close up later clips (or hold Shift + drag edge)"
+                                      Checked="RippleModeToggle_Changed" Unchecked="RippleModeToggle_Changed"
+                                      automation:AutomationProperties.Name="Toggle Trim and Close Up Mode" />
+                        <ToggleButton x:Name="SnapModeToggle" Content="🧲 Snap" IsChecked="True" Style="{StaticResource ToolbarToggleStyle}"
+                                      ToolTip="Snap clips to edges, playhead, and 0 (hold Ctrl while dragging to disable)"
+                                      Checked="SnapModeToggle_Changed" Unchecked="SnapModeToggle_Changed"
+                                      automation:AutomationProperties.Name="Toggle Timeline Snapping" />
+                        <Button Content="Close Gap" Padding="8,3" ToolTip="Close selected gap (or select gap and press Delete)"
+                                Click="CloseSelectedGap_Click" automation:AutomationProperties.Name="Close selected gap" />
+                        <Button Content="+ Title" Padding="8,3" ToolTip="Add a Title Overlay at the playhead"
+                                Click="AddTitle_Click" automation:AutomationProperties.Name="Add Title Overlay" />
+
+                        <!-- Selected Clip Inspector Strip -->
+                        <StackPanel x:Name="ClipInspectorPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                            <Border Width="1" Background="#CBD5E1" Margin="4,2,10,2" />
+
+                            <TextBlock Text="Length (s):" FontSize="11.5" VerticalAlignment="Center" Foreground="#334155" Margin="0,0,4,0" />
+                            <TextBox x:Name="ClipLengthBox" Width="54" Padding="4,2" VerticalContentAlignment="Center"
+                                     ToolTip="Type exact length in seconds (e.g. 3) and press Enter"
+                                     KeyDown="ClipLengthBox_KeyDown" LostFocus="ClipLengthBox_LostFocus"
+                                     automation:AutomationProperties.Name="Clip exact length in seconds" />
+
+                            <TextBlock Text="Vol:" FontSize="11.5" VerticalAlignment="Center" Foreground="#334155" Margin="10,0,4,0" />
+                            <Slider x:Name="ClipVolumeSlider" Width="70" Minimum="0" Maximum="2" Value="1"
+                                    VerticalAlignment="Center" ValueChanged="ClipVolumeSlider_ValueChanged"
+                                    PreviewMouseLeftButtonDown="ClipVolumeSlider_MouseDown"
+                                    PreviewMouseLeftButtonUp="ClipVolumeSlider_MouseUp"
+                                    automation:AutomationProperties.Name="Clip volume" />
+                            <CheckBox x:Name="ClipMuteCheck" Content="Mute" VerticalAlignment="Center" Margin="6,0,8,0"
+                                      Click="ClipMuteCheck_Click" automation:AutomationProperties.Name="Mute clip" />
+
+                            <TextBlock Text="Fade In:" FontSize="11.5" VerticalAlignment="Center" Foreground="#334155" Margin="2,0,3,0" />
+                            <TextBox x:Name="FadeInBox" Width="40" Padding="3,2" KeyDown="FadeBox_KeyDown" LostFocus="FadeBox_LostFocus"
+                                     automation:AutomationProperties.Name="Clip fade in seconds" />
+
+                            <TextBlock Text="Out:" FontSize="11.5" VerticalAlignment="Center" Foreground="#334155" Margin="6,0,3,0" />
+                            <TextBox x:Name="FadeOutBox" Width="40" Padding="3,2" KeyDown="FadeBox_KeyDown" LostFocus="FadeBox_LostFocus"
+                                     automation:AutomationProperties.Name="Clip fade out seconds" />
+
+                            <CheckBox x:Name="FillCropCheck" Content="Fill &amp; Crop" VerticalAlignment="Center" Margin="8,0,6,0"
+                                      Click="FillCropCheck_Click" automation:AutomationProperties.Name="Fill and crop video clip" />
+
+                            <Button x:Name="UnlinkAudioButton" Content="Unlink Audio" Padding="7,2" Margin="4,0,0,0"
+                                    Click="UnlinkAudio_Click" automation:AutomationProperties.Name="Unlink audio from video" />
+                            <Button x:Name="ClearEffectsButton" Content="Clear FX" Padding="7,2" Margin="4,0,0,0"
+                                    Visibility="Collapsed" Click="ClearEffects_Click"
+                                    automation:AutomationProperties.Name="Clear all effects from selected clip" />
+
+                            <!-- Inline data-driven primary parameter slider for selected Effect track clip -->
+                            <StackPanel x:Name="EffectParamPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" Margin="6,0,0,0">
+                                <TextBlock x:Name="EffectParamLabel" Text="Intensity:" FontSize="11.5" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" Foreground="#312E81" Margin="0,0,4,0" />
+                                <Slider x:Name="EffectParamSlider" Width="88" Minimum="0" Maximum="100" Value="50"
+                                        VerticalAlignment="Center"
+                                        PreviewMouseLeftButtonDown="EffectParamSlider_MouseDown"
+                                        ValueChanged="EffectParamSlider_ValueChanged"
+                                        PreviewMouseLeftButtonUp="EffectParamSlider_MouseUp"
+                                        automation:AutomationProperties.Name="Effect primary parameter" />
+                                <TextBlock x:Name="EffectParamValueText" Text="50%" FontFamily="Consolas" FontSize="11"
+                                           VerticalAlignment="Center" Foreground="#1E293B" MinWidth="36" Margin="4,0,6,0" />
+                                <Button x:Name="EditEffectButton" Content="Edit Effect..." Padding="7,2" Margin="0"
+                                        Click="EditSelectedEffect_Click" automation:AutomationProperties.Name="Edit effect parameters" />
+                            </StackPanel>
+
+                            <Button x:Name="EditTitleButton" Content="Edit Title..." Padding="7,2" Margin="4,0,0,0"
+                                    Visibility="Collapsed" Click="EditSelectedTitle_Click"
+                                    automation:AutomationProperties.Name="Edit selected title" />
+                        </StackPanel>
+
+                        <!-- Selected Transition Inspector Strip (data-driven transition parameters!) -->
+                        <StackPanel x:Name="TransitionInspectorPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                            <Border Width="1" Background="#CBD5E1" Margin="4,2,10,2" />
+
+                            <TextBlock Text="Transition:" FontSize="11.5" FontWeight="SemiBold" Foreground="#6B21A8"
+                                       VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <ComboBox x:Name="TransitionTypeCombo" Width="138" VerticalAlignment="Center"
+                                      SelectionChanged="TransitionTypeCombo_Changed"
+                                      automation:AutomationProperties.Name="Selected transition type" />
+
+                            <TextBlock Text="Length (s):" FontSize="11.5" VerticalAlignment="Center" Foreground="#334155" Margin="8,0,4,0" />
+                            <TextBox x:Name="TransitionDurationBox" Width="48" Padding="4,2" VerticalContentAlignment="Center"
+                                     KeyDown="TransitionDurationBox_KeyDown" LostFocus="TransitionDurationBox_LostFocus"
+                                     automation:AutomationProperties.Name="Transition duration in seconds" />
+
+                            <TextBlock x:Name="TransitionParamLabel" Text="Easing:" FontSize="11.5" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Foreground="#6B21A8" Margin="10,0,4,0" />
+                            <Slider x:Name="TransitionParamSlider" Width="84" Minimum="0" Maximum="100" Value="30"
+                                    VerticalAlignment="Center"
+                                    PreviewMouseLeftButtonDown="TransitionParamSlider_MouseDown"
+                                    ValueChanged="TransitionParamSlider_ValueChanged"
+                                    PreviewMouseLeftButtonUp="TransitionParamSlider_MouseUp"
+                                    automation:AutomationProperties.Name="Transition primary parameter" />
+                            <TextBlock x:Name="TransitionParamValueText" Text="30%" FontFamily="Consolas" FontSize="11"
+                                       VerticalAlignment="Center" Foreground="#1E293B" MinWidth="36" Margin="4,0,6,0" />
+
+                            <Button Content="Edit Transition..." Padding="7,2" Margin="0,0,4,0"
+                                    Click="EditSelectedTransition_Click"
+                                    automation:AutomationProperties.Name="Edit transition parameters" />
+                            <Button Content="Remove" Padding="7,2" Margin="0"
+                                    Click="RemoveSelectedTransition_Click"
+                                    automation:AutomationProperties.Name="Remove transition" />
+                        </StackPanel>
+                    </WrapPanel>
+                </Border>
+
+                <!-- Custom Single-Control Timeline -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <local:TimelineControl x:Name="Timeline" automation:AutomationProperties.Name="Movie timeline" />
+                </ScrollViewer>
+
+                <!-- Horizontal Timeline Scrollbar -->
+                <ScrollBar x:Name="TimelineScrollBar"
+                           Grid.Row="2"
+                           Orientation="Horizontal"
+                           Minimum="0"
+                           Maximum="0"
+                           ViewportSize="500"
+                           Scroll="TimelineScrollBar_Scroll"
+                           automation:AutomationProperties.Name="Timeline horizontal scrollbar" />
+            </Grid>
+        </Border>
+
+        <!-- 5. Status Bar -->
+        <Border Grid.Row="5" Background="#EAEFF5" BorderBrush="#D0D7E2" BorderThickness="0,1,0,0" Padding="10,4">
+            <DockPanel>
+                <TextBlock x:Name="MetricsText"
+                           DockPanel.Dock="Right"
+                           FontFamily="Consolas"
+                           FontSize="11"
+                           Foreground="#475569"
+                           Text="Ready" />
+                <TextBlock x:Name="StatusText"
+                           FontSize="12"
+                           Foreground="#1F2937"
+                           Text="Ready — Import media or drag files onto the timeline." />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
