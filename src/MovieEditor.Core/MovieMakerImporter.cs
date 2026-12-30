@@ -480,10 +480,136 @@ public static class MovieMakerImporter
 
     private static TransitionType MapWlmpTransition(string templateId, out TransitionConfig config)
     {
+        // Direct match against classic Windows Movie Maker 6.0 transition GUIDs / preset names
+        TransitionConfig? exact = TransitionCatalog.TryCreateFromWmmGuid(templateId);
+        if (exact is not null)
+        {
+            config = exact;
+            return exact.Kind;
+        }
+
         if (templateId.Contains("Black", StringComparison.OrdinalIgnoreCase))
         {
             config = TransitionCatalog.CreateDefault(TransitionType.FadeThroughBlack);
             return TransitionType.FadeThroughBlack;
+        }
+        if (templateId.Contains("Dissolve", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Dissolve);
+            return TransitionType.Dissolve;
+        }
+        if (templateId.Contains("Pixelate", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.PixelateTransition);
+            return TransitionType.PixelateTransition;
+        }
+        if (templateId.Contains("Checker", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Checkerboard);
+            return TransitionType.Checkerboard;
+        }
+        if (templateId.Contains("Bar", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Bars);
+            return TransitionType.Bars;
+        }
+        if (templateId.Contains("Heart", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Heart);
+            return TransitionType.Heart;
+        }
+        if (templateId.Contains("Star", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Star);
+            return TransitionType.Star;
+        }
+        if (templateId.Contains("Circle", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Iris", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Circle);
+            return TransitionType.Circle;
+        }
+        if (templateId.Contains("Diamond", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Diamond);
+            return TransitionType.Diamond;
+        }
+        if (templateId.Contains("Keyhole", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Keyhole);
+            return TransitionType.Keyhole;
+        }
+        if (templateId.Contains("BowTie", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Bow Tie", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.BowTie);
+            return TransitionType.BowTie;
+        }
+        if (templateId.Contains("ZigZag", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Zig Zag", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.ZigZag);
+            return TransitionType.ZigZag;
+        }
+        if (templateId.Contains("Wheel", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Wheel);
+            return TransitionType.Wheel;
+        }
+        if (templateId.Contains("Sweep", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Sweep);
+            return TransitionType.Sweep;
+        }
+        if (templateId.Contains("Fan", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Fan);
+            return TransitionType.Fan;
+        }
+        if (templateId.Contains("Curl", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Page", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.PageCurl);
+            return TransitionType.PageCurl;
+        }
+        if (templateId.Contains("Shatter", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Shatter);
+            return TransitionType.Shatter;
+        }
+        if (templateId.Contains("Whirl", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Swirl", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Whirlwind);
+            return TransitionType.Whirlwind;
+        }
+        if (templateId.Contains("Flip", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Flip);
+            return TransitionType.Flip;
+        }
+        if (templateId.Contains("Roll", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Roll);
+            return TransitionType.Roll;
+        }
+        if (templateId.Contains("Spin", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.Spin);
+            return TransitionType.Spin;
+        }
+        if (templateId.Contains("Shrink", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.ShrinkIn);
+            return TransitionType.ShrinkIn;
+        }
+        if (templateId.Contains("Split", StringComparison.OrdinalIgnoreCase))
+        {
+            var kind = templateId.Contains("Vert", StringComparison.OrdinalIgnoreCase)
+                ? TransitionType.SplitVertical
+                : TransitionType.SplitHorizontal;
+            config = TransitionCatalog.CreateDefault(kind);
+            return kind;
+        }
+        if (templateId.Contains("Diagonal", StringComparison.OrdinalIgnoreCase))
+        {
+            config = TransitionCatalog.CreateDefault(TransitionType.DiagonalWipe);
+            return TransitionType.DiagonalWipe;
         }
         if (templateId.Contains("Wipe", StringComparison.OrdinalIgnoreCase))
         {
@@ -512,6 +638,13 @@ public static class MovieMakerImporter
 
     private static bool TryMapWlmpEffect(string templateId, out VideoEffectKind kind)
     {
+        EffectConfig? exact = EffectCatalog.TryCreateFromWmmGuid(templateId);
+        if (exact is not null)
+        {
+            kind = exact.Kind;
+            return true;
+        }
+
         if (templateId.Contains("BlackAndWhite", StringComparison.OrdinalIgnoreCase)
             || templateId.Contains("Grayscale", StringComparison.OrdinalIgnoreCase)
             || templateId.Contains("Monochrome", StringComparison.OrdinalIgnoreCase))
@@ -522,6 +655,71 @@ public static class MovieMakerImporter
         if (templateId.Contains("Sepia", StringComparison.OrdinalIgnoreCase))
         {
             kind = VideoEffectKind.Sepia;
+            return true;
+        }
+        if (templateId.Contains("Age", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.FilmAge;
+            return true;
+        }
+        if (templateId.Contains("Pixelate", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Pixelate;
+            return true;
+        }
+        if (templateId.Contains("Posterize", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Posterize;
+            return true;
+        }
+        if (templateId.Contains("Threshold", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Threshold;
+            return true;
+        }
+        if (templateId.Contains("Edge", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.EdgeDetect;
+            return true;
+        }
+        if (templateId.Contains("Watercolor", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Kuwahara", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Watercolor;
+            return true;
+        }
+        if (templateId.Contains("Sharpen", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Sharpen;
+            return true;
+        }
+        if (templateId.Contains("Hue", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.HueCycle;
+            return true;
+        }
+        if (templateId.Contains("Ripple", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Ripple;
+            return true;
+        }
+        if (templateId.Contains("Dream", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Dream;
+            return true;
+        }
+        if (templateId.Contains("PopArt", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Pop Art", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.PopArt;
+            return true;
+        }
+        if (templateId.Contains("Rotate", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Spin", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.Rotate;
+            return true;
+        }
+        if (templateId.Contains("Pan", StringComparison.OrdinalIgnoreCase) || templateId.Contains("Zoom", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VideoEffectKind.PanZoom;
             return true;
         }
         if (templateId.Contains("Blur", StringComparison.OrdinalIgnoreCase))
@@ -535,8 +733,7 @@ public static class MovieMakerImporter
             kind = VideoEffectKind.MirrorHorizontal;
             return true;
         }
-        if (templateId.Contains("Age", StringComparison.OrdinalIgnoreCase)
-            || templateId.Contains("Film", StringComparison.OrdinalIgnoreCase)
+        if (templateId.Contains("Film", StringComparison.OrdinalIgnoreCase)
             || templateId.Contains("Grain", StringComparison.OrdinalIgnoreCase))
         {
             kind = VideoEffectKind.FilmGrain;

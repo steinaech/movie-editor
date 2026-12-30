@@ -23,6 +23,7 @@ public sealed class TimelineControl : FrameworkElement
     private const double VideoRowHeight = 58.0;
     private const double TransitionRowHeight = 22.0;
     private const double EffectRowHeight = 32.0;
+    private const double EffectLaneHeight = 26.0;
     private const double AudioRowHeight = 46.0;
     private const double MusicRowHeight = 46.0;
     private const double TitleRowHeight = 32.0;
@@ -118,15 +119,15 @@ public sealed class TimelineControl : FrameworkElement
     public event Action<Clip>? ClipDoubleClicked;
     public event Action<string[], TrackKind, long>? ExternalFilesDropped;
     public event Action<string, TrackKind, long>? MediaItemDropped;
-    public event Action<TransitionType, long>? TransitionDropped;
-    public event Action<VideoEffectKind, string?, long>? EffectDropped;
+    public event Action<TransitionConfig, long>? TransitionDropped;
+    public event Action<EffectConfig, string?, long>? EffectDropped;
     public event Action? ViewportChanged;
     public event Action<Clip?, TimelineGap?, CrossfadeRegion?, TrackKind, long>? ContextMenuRequested;
 
     public Project Project
     {
         get => _project;
-        set { _project = value; InvalidateVisual(); ViewportChanged?.Invoke(); }
+        set { _project = value; InvalidateMeasure(); InvalidateVisual(); ViewportChanged?.Invoke(); }
     }
 
     public long PlayheadFlicks
@@ -293,8 +294,45 @@ public sealed class TimelineControl : FrameworkElement
         return Flicks.FromSeconds(sec);
     }
 
-    private (double VideoY, double TransY, double EffectY, double AudioY, double MusicY, double TitleY, double TotalH) GetRowLayout()
+    private (Dictionary<string, int> Lanes, int LaneCount) ComputeEffectLaneLayout()
     {
+        var lanes = new Dictionary<string, int>();
+        var laneEnds = new List<long>();
+        var effectClips = _project.GetClipsOnTrack(TrackKind.Effect);
+
+        foreach (Clip clip in effectClips)
+        {
+            GetEffectiveClipRange(clip, out long start, out long dur, out _);
+            long end = start + dur;
+
+            int assigned = -1;
+            for (int i = 0; i < laneEnds.Count; i++)
+            {
+                if (laneEnds[i] <= start)
+                {
+                    assigned = i;
+                    laneEnds[i] = end;
+                    break;
+                }
+            }
+
+            if (assigned < 0)
+            {
+                assigned = laneEnds.Count;
+                laneEnds.Add(end);
+            }
+
+            lanes[clip.Id] = assigned;
+        }
+
+        return (lanes, Math.Max(1, laneEnds.Count));
+    }
+
+    private (double VideoY, double TransY, double EffectY, double EffectH, int EffectLanes, double AudioY, double MusicY, double TitleY, double TotalH) GetRowLayout()
+    {
+        var (_, laneCount) = ComputeEffectLaneLayout();
+        double effectH = Math.Max(EffectRowHeight, laneCount * EffectLaneHeight + 6.0);
+
         double y = RulerHeight;
         double videoY = y; y += VideoRowHeight;
         double transY = y;
@@ -304,13 +342,13 @@ public sealed class TimelineControl : FrameworkElement
         {
             y += TransitionRowHeight;
             effectY = y;
-            y += EffectRowHeight;
+            y += effectH;
             audioY = y;
             y += AudioRowHeight;
         }
         double musicY = y; y += MusicRowHeight;
         double titleY = y; y += TitleRowHeight;
-        return (videoY, transY, effectY, audioY, musicY, titleY, y);
+        return (videoY, transY, effectY, effectH, laneCount, audioY, musicY, titleY, y);
     }
 
     private Rect GetTrackRect(TrackKind track)
@@ -320,7 +358,7 @@ public sealed class TimelineControl : FrameworkElement
         {
             TrackKind.Video => new Rect(HeaderWidth, lay.VideoY, Math.Max(0, ActualWidth - HeaderWidth), VideoRowHeight),
             TrackKind.Effect => _videoExpanded
-                ? new Rect(HeaderWidth, lay.EffectY, Math.Max(0, ActualWidth - HeaderWidth), EffectRowHeight)
+                ? new Rect(HeaderWidth, lay.EffectY, Math.Max(0, ActualWidth - HeaderWidth), lay.EffectH)
                 : Rect.Empty,
             TrackKind.Audio => _videoExpanded
                 ? new Rect(HeaderWidth, lay.AudioY, Math.Max(0, ActualWidth - HeaderWidth), AudioRowHeight)
@@ -335,7 +373,7 @@ public sealed class TimelineControl : FrameworkElement
     {
         var lay = GetRowLayout();
         if (y >= lay.VideoY && y < lay.VideoY + VideoRowHeight) return TrackKind.Video;
-        if (_videoExpanded && y >= lay.EffectY && y < lay.EffectY + EffectRowHeight) return TrackKind.Effect;
+        if (_videoExpanded && y >= lay.EffectY && y < lay.EffectY + lay.EffectH) return TrackKind.Effect;
         if (_videoExpanded && y >= lay.AudioY && y < lay.AudioY + AudioRowHeight) return TrackKind.Audio;
         if (y >= lay.MusicY && y < lay.MusicY + MusicRowHeight) return TrackKind.Music;
         if (y >= lay.TitleY && y < lay.TitleY + TitleRowHeight) return TrackKind.Title;
@@ -426,7 +464,7 @@ public sealed class TimelineControl : FrameworkElement
         if (_videoExpanded)
         {
             dc.DrawLine(DividerPen, new Point(0, lay.TransY + TransitionRowHeight), new Point(w, lay.TransY + TransitionRowHeight));
-            dc.DrawLine(DividerPen, new Point(0, lay.EffectY + EffectRowHeight), new Point(w, lay.EffectY + EffectRowHeight));
+            dc.DrawLine(DividerPen, new Point(0, lay.EffectY + lay.EffectH), new Point(w, lay.EffectY + lay.EffectH));
             dc.DrawLine(DividerPen, new Point(0, lay.AudioY + AudioRowHeight), new Point(w, lay.AudioY + AudioRowHeight));
         }
         dc.DrawLine(DividerPen, new Point(0, lay.MusicY + MusicRowHeight), new Point(w, lay.MusicY + MusicRowHeight));
@@ -436,7 +474,7 @@ public sealed class TimelineControl : FrameworkElement
         DrawTrackHeaders(dc, lay, dpi);
     }
 
-    private void DrawTrackHeaders(DrawingContext dc, (double VideoY, double TransY, double EffectY, double AudioY, double MusicY, double TitleY, double TotalH) lay, double dpi)
+    private void DrawTrackHeaders(DrawingContext dc, (double VideoY, double TransY, double EffectY, double EffectH, int EffectLanes, double AudioY, double MusicY, double TitleY, double TotalH) lay, double dpi)
     {
         dc.DrawRectangle(HeaderBg, null, new Rect(0, 0, HeaderWidth, ActualHeight));
         dc.DrawLine(DividerPen, new Point(HeaderWidth, 0), new Point(HeaderWidth, ActualHeight));
@@ -452,7 +490,8 @@ public sealed class TimelineControl : FrameworkElement
         if (_videoExpanded)
         {
             DrawText(dc, "Transition", 18, lay.TransY + 4, 11, UiTypeface, MutedTextBrush, dpi);
-            DrawText(dc, "Effects", 18, lay.EffectY + 9, 11.5, UiTypeface, LabelBrush, dpi);
+            string fxHeader = lay.EffectLanes > 1 ? $"Effects ({lay.EffectLanes})" : "Effects";
+            DrawText(dc, fxHeader, 18, lay.EffectY + (lay.EffectH - 15) * 0.5, 11.5, UiTypeface, LabelBrush, dpi);
             DrawText(dc, "Audio", 18, lay.AudioY + 15, 11.5, UiTypeface, LabelBrush, dpi);
         }
 
@@ -543,8 +582,21 @@ public sealed class TimelineControl : FrameworkElement
         }
     }
 
-    private void DrawClips(DrawingContext dc, (double VideoY, double TransY, double EffectY, double AudioY, double MusicY, double TitleY, double TotalH) lay, double dpi)
+    private void DrawClips(DrawingContext dc, (double VideoY, double TransY, double EffectY, double EffectH, int EffectLanes, double AudioY, double MusicY, double TitleY, double TotalH) lay, double dpi)
     {
+        var (effectLanes, laneCount) = ComputeEffectLaneLayout();
+
+        // Subtle lane separators when multiple effects are stacked vertically
+        if (_videoExpanded && laneCount > 1)
+        {
+            var lanePen = new Pen(new SolidColorBrush(Color.FromArgb(70, 148, 163, 184)), 1) { DashStyle = DashStyles.Dot };
+            for (int l = 1; l < laneCount; l++)
+            {
+                double ly = lay.EffectY + 3.0 + l * EffectLaneHeight;
+                dc.DrawLine(lanePen, new Point(HeaderWidth, ly), new Point(ActualWidth, ly));
+            }
+        }
+
         foreach (var clip in _project.Clips)
         {
             if (clip.Track is TrackKind.Audio or TrackKind.Effect && !_videoExpanded) continue;
@@ -558,8 +610,18 @@ public sealed class TimelineControl : FrameworkElement
             double cw = Math.Max(4.0, Flicks.ToSeconds(dur) * _pixelsPerSecond);
             if (x1 + cw < HeaderWidth || x1 > ActualWidth) continue;
 
-            double padY = clip.Track is TrackKind.Title or TrackKind.Effect ? 4 : 5;
-            var rect = new Rect(x1, rowRect.Y + padY, cw, rowRect.Height - padY * 2);
+            Rect rect;
+            if (clip.Track == TrackKind.Effect)
+            {
+                int lane = effectLanes.TryGetValue(clip.Id, out int ln) ? ln : 0;
+                double laneY = lay.EffectY + 3.0 + lane * EffectLaneHeight;
+                rect = new Rect(x1, laneY + 2.0, cw, EffectLaneHeight - 4.0);
+            }
+            else
+            {
+                double padY = clip.Track == TrackKind.Title ? 4 : 5;
+                rect = new Rect(x1, rowRect.Y + padY, cw, rowRect.Height - padY * 2);
+            }
 
             bool isSelected = clip.Id == _selectedClipId;
             MediaItem? media = _project.FindMedia(clip.MediaId);
@@ -742,7 +804,7 @@ public sealed class TimelineControl : FrameworkElement
         dc.DrawGeometry(FadeOverlayBrush, null, geo);
     }
 
-    private static string BuildClipLabel(Clip clip, MediaItem? media, bool isMissing)
+    private string BuildClipLabel(Clip clip, MediaItem? media, bool isMissing)
     {
         if (clip.Track == TrackKind.Title)
         {
@@ -765,10 +827,22 @@ public sealed class TimelineControl : FrameworkElement
         if (clip.Muted) badges.Add("Muted");
         if (clip.Track == TrackKind.Audio && string.IsNullOrEmpty(clip.LinkedClipId)) badges.Add("Unlinked");
         if (clip.Track == TrackKind.Video && clip.FillAndCrop) badges.Add("Crop");
-        if (clip.Track == TrackKind.Video && clip.Effects.Count == 1)
-            badges.Add($"★ {AddClipEffectCommand.FormatEffectName(clip.Effects[0])}");
-        else if (clip.Track == TrackKind.Video && clip.Effects.Count > 1)
-            badges.Add($"★ {clip.Effects.Count} fx");
+        if (clip.Track == TrackKind.Video)
+        {
+            var trackEffects = _project.GetEffectClipsForVideoClip(clip);
+            int totalFx = clip.Effects.Count + trackEffects.Count;
+            if (totalFx == 1)
+            {
+                string fxLabel = trackEffects.Count == 1
+                    ? (trackEffects[0].Effect?.FormatSummary() ?? "Effect")
+                    : AddClipEffectCommand.FormatEffectName(clip.Effects[0]);
+                badges.Add($"★ {fxLabel}");
+            }
+            else if (totalFx > 1)
+            {
+                badges.Add($"★ {totalFx} fx");
+            }
+        }
 
         return badges.Count > 0 ? $"{name} [{string.Join(", ", badges)}]" : name;
     }
@@ -811,11 +885,23 @@ public sealed class TimelineControl : FrameworkElement
         TrackKind? track = HitTestTrack(pt.Y);
         if (track is null || pt.X < HeaderWidth) return (null, DragKind.None);
 
+        Dictionary<string, int>? effectLanes = null;
+        int hitEffectLane = -1;
+        if (track == TrackKind.Effect)
+        {
+            var lay = GetRowLayout();
+            (effectLanes, _) = ComputeEffectLaneLayout();
+            hitEffectLane = Math.Max(0, (int)Math.Floor((pt.Y - (lay.EffectY + 3.0)) / EffectLaneHeight));
+        }
+
         // Iterate top-most (later clips draw on top during crossfade overlap)
         var clips = _project.GetClipsOnTrack(track.Value);
         for (int i = clips.Count - 1; i >= 0; i--)
         {
             Clip c = clips[i];
+            if (effectLanes is not null && effectLanes.TryGetValue(c.Id, out int cLane) && cLane != hitEffectLane)
+                continue;
+
             double x1 = FlicksToX(c.TimelineStart);
             double x2 = FlicksToX(c.TimelineEnd);
             if (pt.X >= x1 - 3 && pt.X <= x2 + 3)
@@ -1229,7 +1315,9 @@ public sealed class TimelineControl : FrameworkElement
         base.OnDragOver(e);
         if (e.Data.GetDataPresent(DataFormats.FileDrop) ||
             e.Data.GetDataPresent("MovieEditor.MediaId") ||
+            e.Data.GetDataPresent("MovieEditor.TransitionConfig") ||
             e.Data.GetDataPresent("MovieEditor.TransitionType") ||
+            e.Data.GetDataPresent("MovieEditor.EffectConfig") ||
             e.Data.GetDataPresent("MovieEditor.VideoEffect"))
         {
             e.Effects = DragDropEffects.Copy;
@@ -1254,16 +1342,28 @@ public sealed class TimelineControl : FrameworkElement
             MediaItemDropped?.Invoke(mediaId, track, time);
             e.Handled = true;
         }
+        else if (e.Data.GetDataPresent("MovieEditor.TransitionConfig") && e.Data.GetData("MovieEditor.TransitionConfig") is TransitionConfig tCfg)
+        {
+            TransitionDropped?.Invoke(tCfg.Clone(), time);
+            e.Handled = true;
+        }
         else if (e.Data.GetDataPresent("MovieEditor.TransitionType") && e.Data.GetData("MovieEditor.TransitionType") is TransitionType kind)
         {
-            TransitionDropped?.Invoke(kind, time);
+            TransitionDropped?.Invoke(TransitionCatalog.CreateDefault(kind), time);
+            e.Handled = true;
+        }
+        else if (e.Data.GetDataPresent("MovieEditor.EffectConfig") && e.Data.GetData("MovieEditor.EffectConfig") is EffectConfig fxCfg)
+        {
+            var (hitClip, _) = HitTestClip(pt);
+            Clip? videoClip = hitClip?.Track == TrackKind.Video ? hitClip : _project.FindVideoClipAt(time);
+            EffectDropped?.Invoke(fxCfg.Clone(), videoClip?.Id, time);
             e.Handled = true;
         }
         else if (e.Data.GetDataPresent("MovieEditor.VideoEffect") && e.Data.GetData("MovieEditor.VideoEffect") is VideoEffectKind fx)
         {
             var (hitClip, _) = HitTestClip(pt);
             Clip? videoClip = hitClip?.Track == TrackKind.Video ? hitClip : _project.FindVideoClipAt(time);
-            EffectDropped?.Invoke(fx, videoClip?.Id, time);
+            EffectDropped?.Invoke(EffectCatalog.CreateDefault(fx), videoClip?.Id, time);
             e.Handled = true;
         }
     }

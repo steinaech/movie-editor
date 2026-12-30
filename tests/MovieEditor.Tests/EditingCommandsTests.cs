@@ -463,4 +463,32 @@ public class EditingCommandsTests
         undo.Undo(p);
         Assert.Equal(45.0, p.FindClip(fxId)!.Effect!.GetParam("intensity"));
     }
+
+    [Fact]
+    public void RemoveMediaItemCommand_RemovesMediaAndDependentClips_AndUndoesCleanly()
+    {
+        var (p, undo, v1, a1, v2, _, _, _) = BuildStandardProject();
+        var addFx = EffectTrackHelper.CreateAddEffectClip(p, VideoEffectKind.Sepia, v1.TimelineStart, v1.Duration, v1.Id);
+        undo.Execute(addFx, p);
+        string fxId = addFx.AddedClipIds.Single();
+
+        MediaItem m1 = p.FindMedia(v1.MediaId)!;
+        int origMediaCount = p.Media.Count;
+        int origClipCount = p.Clips.Count;
+
+        undo.Execute(new RemoveMediaItemCommand(m1.Id, m1.DisplayName), p);
+        Assert.Null(p.FindMedia(m1.Id));
+        Assert.Null(p.FindClip(v1.Id));
+        Assert.Null(p.FindClip(a1.Id));
+        Assert.Null(p.FindClip(fxId));
+        Assert.NotNull(p.FindClip(v2.Id));
+
+        // Undo restores media item, video/audio clips, and attached effect clip identically
+        undo.Undo(p);
+        Assert.Equal(origMediaCount, p.Media.Count);
+        Assert.Equal(origClipCount, p.Clips.Count);
+        Assert.NotNull(p.FindMedia(m1.Id));
+        Assert.NotNull(p.FindClip(v1.Id));
+        Assert.NotNull(p.FindClip(fxId));
+    }
 }

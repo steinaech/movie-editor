@@ -178,9 +178,15 @@
                     <DockPanel x:Name="MediaBinPanel">
                         <Border DockPanel.Dock="Top" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,5">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="+ Add to Timeline" Padding="8,2" Margin="0" FontSize="11"
-                                        Click="AddSelectedMediaToTimeline_Click"
-                                        automation:AutomationProperties.Name="Add selected media to timeline" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="+ Add to Timeline" Padding="8,2" Margin="0,0,4,0" FontSize="11"
+                                            Click="AddSelectedMediaToTimeline_Click"
+                                            automation:AutomationProperties.Name="Add selected media to timeline" />
+                                    <Button Content="Remove" Padding="8,2" Margin="0" FontSize="11"
+                                            ToolTip="Remove selected media from project (Del)"
+                                            Click="RemoveSelectedMedia_Click"
+                                            automation:AutomationProperties.Name="Remove selected media from project" />
+                                </StackPanel>
                                 <TextBlock Text="Imported media" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
@@ -192,6 +198,7 @@
                                  MouseDoubleClick="MediaGrid_DoubleClick"
                                  PreviewMouseLeftButtonDown="MediaGrid_PreviewMouseDown"
                                  PreviewMouseMove="MediaGrid_PreviewMouseMove"
+                                 MouseRightButtonUp="MediaGrid_MouseRightButtonUp"
                                  automation:AutomationProperties.Name="Imported media thumbnails">
                             <ListBox.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -243,11 +250,17 @@
                                 <Button DockPanel.Dock="Right" Content="Apply to Cut" Padding="8,2" Margin="0" FontSize="11"
                                         Click="ApplySelectedTransition_Click"
                                         automation:AutomationProperties.Name="Apply selected transition to cut" />
-                                <TextBlock Text="Transitions" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TransitionsHeaderText" Text="Transitions" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
+                        <DockPanel DockPanel.Dock="Top" Margin="8,6,8,2">
+                            <TextBlock DockPanel.Dock="Left" Text="Filter:" FontSize="11" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="TransitionsSearchBox" FontSize="11.5" Padding="4,2"
+                                     TextChanged="TransitionsSearchBox_TextChanged"
+                                     automation:AutomationProperties.Name="Filter transitions" />
+                        </DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="Drag onto a cut between two clips, or double-click. Overlapping clips also crossfade."
-                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="8,6,8,4" />
+                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="8,2,8,4" />
                         <ListBox x:Name="TransitionsGrid"
                                  BorderThickness="0"
                                  Background="Transparent"
@@ -264,9 +277,11 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Border Width="134" Margin="5" Padding="4" Background="#FFFFFF"
-                                            BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="3">
+                                            BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="3" ToolTip="{Binding ToolTip}">
                                         <StackPanel>
-                                            <Image Source="{Binding Thumbnail}" Height="68" Stretch="UniformToFill" />
+                                            <Border Height="68" Background="#0F172A">
+                                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                            </Border>
                                             <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
                                                        Foreground="#1E293B" HorizontalAlignment="Center" Margin="0,4,0,0"
                                                        TextTrimming="CharacterEllipsis" />
@@ -284,11 +299,17 @@
                                 <Button DockPanel.Dock="Right" Content="Apply to Clip" Padding="8,2" Margin="0" FontSize="11"
                                         Click="ApplySelectedEffect_Click"
                                         automation:AutomationProperties.Name="Apply selected effect to video clip" />
-                                <TextBlock Text="Effects" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
+                                <TextBlock x:Name="EffectsHeaderText" Text="Effects" FontSize="12" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
+                        <DockPanel DockPanel.Dock="Top" Margin="8,6,8,2">
+                            <TextBlock DockPanel.Dock="Left" Text="Filter:" FontSize="11" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="EffectsSearchBox" FontSize="11.5" Padding="4,2"
+                                     TextChanged="EffectsSearchBox_TextChanged"
+                                     automation:AutomationProperties.Name="Filter effects" />
+                        </DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="Drag onto the Effects track or any video clip (or double-click). Double-click an effect clip to tweak its variables."
-                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="8,6,8,4" />
+                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="8,2,8,4" />
                         <ListBox x:Name="EffectsGrid"
                                  BorderThickness="0"
                                  Background="Transparent"
@@ -305,9 +326,11 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Border Width="134" Margin="5" Padding="4" Background="#FFFFFF"
-                                            BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="3">
+                                            BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="3" ToolTip="{Binding ToolTip}">
                                         <StackPanel>
-                                            <Image Source="{Binding Thumbnail}" Height="68" Stretch="UniformToFill" />
+                                            <Border Height="68" Background="#0F172A">
+                                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                            </Border>
                                             <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
                                                        Foreground="#1E293B" HorizontalAlignment="Center" Margin="0,4,0,0"
                                                        TextTrimming="CharacterEllipsis" />
@@ -469,6 +492,13 @@
                             <Button x:Name="ClearEffectsButton" Content="Clear FX" Padding="7,2" Margin="4,0,0,0"
                                     Visibility="Collapsed" Click="ClearEffects_Click"
                                     automation:AutomationProperties.Name="Clear all effects from selected clip" />
+
+                            <!-- Applied Effects chips list (shows ALL stacked effects on the current video clip!) -->
+                            <StackPanel x:Name="AppliedEffectsPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" Margin="6,0,0,0">
+                                <TextBlock Text="Applied FX:" FontSize="11" FontWeight="SemiBold" Foreground="#4338CA"
+                                           VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <WrapPanel x:Name="AppliedEffectsWrap" Orientation="Horizontal" VerticalAlignment="Center" />
+                            </StackPanel>
 
                             <!-- Inline data-driven primary parameter slider for selected Effect track clip -->
                             <StackPanel x:Name="EffectParamPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" Margin="6,0,0,0">

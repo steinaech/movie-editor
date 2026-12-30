@@ -791,6 +791,14 @@ public static class EffectTrackHelper
         VideoEffectKind kind,
         long timelineStart,
         long? duration = null,
+        string? targetVideoClipId = null) =>
+        CreateAddEffectClip(project, EffectCatalog.CreateDefault(kind), timelineStart, duration, targetVideoClipId);
+
+    public static AddClipCommand CreateAddEffectClip(
+        Project project,
+        EffectConfig config,
+        long timelineStart,
+        long? duration = null,
         string? targetVideoClipId = null)
     {
         long snappedStart = Math.Max(0, project.FrameRate.SnapToFrame(timelineStart));
@@ -804,11 +812,14 @@ public static class EffectTrackHelper
             Track = TrackKind.Effect,
             TimelineStart = snappedStart,
             Duration = snappedDur,
-            Effect = EffectCatalog.CreateDefault(kind),
+            Effect = config.Clone(),
             TargetVideoClipId = targetVideoClipId
         };
 
-        return new AddClipCommand($"Add effect: {AddClipEffectCommand.FormatEffectName(kind)}", [clip]);
+        string label = !string.IsNullOrWhiteSpace(config.PresetName)
+            ? config.PresetName!
+            : AddClipEffectCommand.FormatEffectName(config.Kind);
+        return new AddClipCommand($"Add effect: {label}", [clip]);
     }
 }
 
@@ -861,7 +872,37 @@ public sealed class SetTransitionCommand(
         TransitionType.FadeThroughBlack => "Fade Through Black",
         TransitionType.WipeLeft => "Wipe Left",
         TransitionType.WipeDown => "Wipe Down",
-        TransitionType.SlideLeft => "Slide Left",
+        TransitionType.SlideLeft => "Slide",
+        TransitionType.Dissolve => "Dissolve",
+        TransitionType.PixelateTransition => "Pixelate Transition",
+        TransitionType.Bars => "Bars",
+        TransitionType.Checkerboard => "Checkerboard",
+        TransitionType.SplitHorizontal => "Split, Horizontal",
+        TransitionType.SplitVertical => "Split, Vertical",
+        TransitionType.DiagonalWipe => "Diagonal, Down Right",
+        TransitionType.DiagonalBoxOut => "Diagonal, Box Out",
+        TransitionType.DiagonalCrossOut => "Diagonal, Cross Out",
+        TransitionType.BowTie => "Bow Tie",
+        TransitionType.FilledV => "Filled V",
+        TransitionType.ZigZag => "Zig Zag",
+        TransitionType.Inset => "Inset",
+        TransitionType.Rectangle => "Rectangle",
+        TransitionType.Diamond => "Diamond",
+        TransitionType.Circle => "Circle",
+        TransitionType.Eye => "Eye",
+        TransitionType.Star => "Star",
+        TransitionType.Heart => "Heart",
+        TransitionType.Keyhole => "Keyhole",
+        TransitionType.Wheel => "Wheel",
+        TransitionType.Sweep => "Sweep",
+        TransitionType.Fan => "Fan",
+        TransitionType.ShrinkIn => "Shrink, In",
+        TransitionType.Spin => "Spin",
+        TransitionType.Flip => "Flip",
+        TransitionType.Roll => "Roll",
+        TransitionType.PageCurl => "Page Curl",
+        TransitionType.Shatter => "Shatter",
+        TransitionType.Whirlwind => "Whirlwind",
         _ => kind.ToString()
     };
 }
@@ -880,8 +921,8 @@ public sealed class AddClipEffectCommand(string clipId, VideoEffectKind effect) 
 
     public static string FormatEffectName(VideoEffectKind effect) => effect switch
     {
-        VideoEffectKind.Grayscale => "Black and White",
-        VideoEffectKind.Sepia => "Sepia",
+        VideoEffectKind.Grayscale => "Grayscale",
+        VideoEffectKind.Sepia => "Sepia Tone",
         VideoEffectKind.BrightnessUp => "Brightness, Increase",
         VideoEffectKind.BrightnessDown => "Brightness, Decrease",
         VideoEffectKind.ContrastUp => "Contrast, Increase",
@@ -889,7 +930,21 @@ public sealed class AddClipEffectCommand(string clipId, VideoEffectKind effect) 
         VideoEffectKind.Blur => "Blur",
         VideoEffectKind.FilmGrain => "Film Grain",
         VideoEffectKind.Vignette => "Vignette",
-        VideoEffectKind.MirrorHorizontal => "Mirror Horizontal",
+        VideoEffectKind.MirrorHorizontal => "Mirror",
+        VideoEffectKind.FilmAge => "Film Age",
+        VideoEffectKind.Pixelate => "Pixelate",
+        VideoEffectKind.Posterize => "Posterize",
+        VideoEffectKind.Threshold => "Threshold",
+        VideoEffectKind.EdgeDetect => "Edge Detection",
+        VideoEffectKind.Watercolor => "Watercolor",
+        VideoEffectKind.Sharpen => "Sharpen",
+        VideoEffectKind.HueCycle => "Hue Cycle",
+        VideoEffectKind.Ripple => "3D Ripple",
+        VideoEffectKind.Dream => "Dream",
+        VideoEffectKind.FadeColor => "Fade In/Out",
+        VideoEffectKind.Rotate => "Rotate / Spin",
+        VideoEffectKind.PanZoom => "Pan & Zoom",
+        VideoEffectKind.PopArt => "Pop Art",
         _ => effect.ToString()
     };
 }
@@ -915,5 +970,65 @@ public sealed class ClearClipEffectsCommand(string clipId) : SnapshotEditCommand
         Clip? clip = project.FindClip(clipId);
         if (clip is null) return;
         clip.Effects.Clear();
+        if (clip.Track == TrackKind.Video)
+        {
+            var trackEffects = project.GetEffectClipsForVideoClip(clip).Select(c => c.Id).ToHashSet();
+            if (trackEffects.Count > 0)
+                project.Clips.RemoveAll(c => trackEffects.Contains(c.Id));
+        }
+    }
+}
+
+/// <summary>
+/// Removes an imported MediaItem from the project along with any timeline clips referencing it
+/// (and any Effects-track clips targeting those video clips). Fully undoable in 1 step.
+/// </summary>
+public sealed class RemoveMediaItemCommand(string mediaId, string displayName) : IEditCommand
+{
+    private List<MediaItem>? _beforeMedia;
+    private List<Clip>? _beforeClips;
+    private List<MediaItem>? _afterMedia;
+    private List<Clip>? _afterClips;
+
+    public string Description => $"Remove media: {displayName}";
+
+    public void Execute(Project project)
+    {
+        if (_afterMedia is not null && _afterClips is not null)
+        {
+            Restore(project, _afterMedia, _afterClips);
+            return;
+        }
+
+        _beforeMedia = project.Media.Select(m => m.Clone()).ToList();
+        _beforeClips = project.Clips.Select(c => c.Clone()).ToList();
+
+        var removedVideoIds = project.Clips
+            .Where(c => c.MediaId == mediaId && c.Track == TrackKind.Video)
+            .Select(c => c.Id)
+            .ToHashSet();
+
+        project.Clips.RemoveAll(c =>
+            c.MediaId == mediaId ||
+            (c.Track == TrackKind.Effect && !string.IsNullOrEmpty(c.TargetVideoClipId) && removedVideoIds.Contains(c.TargetVideoClipId)));
+
+        project.Media.RemoveAll(m => m.Id == mediaId);
+
+        _afterMedia = project.Media.Select(m => m.Clone()).ToList();
+        _afterClips = project.Clips.Select(c => c.Clone()).ToList();
+    }
+
+    public void Undo(Project project)
+    {
+        if (_beforeMedia is not null && _beforeClips is not null)
+            Restore(project, _beforeMedia, _beforeClips);
+    }
+
+    private static void Restore(Project project, List<MediaItem> media, List<Clip> clips)
+    {
+        project.Media.Clear();
+        foreach (var m in media) project.Media.Add(m.Clone());
+        project.Clips.Clear();
+        foreach (var c in clips) project.Clips.Add(c.Clone());
     }
 }

@@ -15,7 +15,38 @@ public enum TransitionType
     FadeThroughBlack,
     WipeLeft,
     WipeDown,
-    SlideLeft
+    SlideLeft,
+    // Classic Windows Movie Maker 6.0 transitions
+    Dissolve,
+    PixelateTransition,
+    Bars,
+    Checkerboard,
+    SplitHorizontal,
+    SplitVertical,
+    DiagonalWipe,
+    DiagonalBoxOut,
+    DiagonalCrossOut,
+    BowTie,
+    FilledV,
+    ZigZag,
+    Inset,
+    Rectangle,
+    Diamond,
+    Circle,
+    Eye,
+    Star,
+    Heart,
+    Keyhole,
+    Wheel,
+    Sweep,
+    Fan,
+    ShrinkIn,
+    Spin,
+    Flip,
+    Roll,
+    PageCurl,
+    Shatter,
+    Whirlwind
 }
 
 public enum VideoEffectKind
@@ -29,7 +60,22 @@ public enum VideoEffectKind
     Blur,
     FilmGrain,
     Vignette,
-    MirrorHorizontal
+    MirrorHorizontal,
+    // Classic Windows Movie Maker 6.0 effects
+    FilmAge,
+    Pixelate,
+    Posterize,
+    Threshold,
+    EdgeDetect,
+    Watercolor,
+    Sharpen,
+    HueCycle,
+    Ripple,
+    Dream,
+    FadeColor,
+    Rotate,
+    PanZoom,
+    PopArt
 }
 
 public enum TitleVerticalAlignment
@@ -341,6 +387,30 @@ public sealed class Project
                 result.Add(clip);
         }
         result.Sort((a, b) => a.TimelineStart.CompareTo(b.TimelineStart));
+        return result;
+    }
+
+    /// <summary>
+    /// Returns all Effects-track clips attached to or overlapping a given video clip, ordered cleanly.
+    /// </summary>
+    public IReadOnlyList<Clip> GetEffectClipsForVideoClip(Clip videoClip)
+    {
+        var result = new List<Clip>();
+        if (videoClip.Track != TrackKind.Video) return result;
+
+        foreach (var clip in Clips)
+        {
+            if (clip.Track != TrackKind.Effect) continue;
+            bool overlaps = clip.TimelineStart < videoClip.TimelineEnd && clip.TimelineEnd > videoClip.TimelineStart;
+            if (clip.TargetVideoClipId == videoClip.Id || (string.IsNullOrEmpty(clip.TargetVideoClipId) && overlaps))
+                result.Add(clip);
+        }
+
+        result.Sort((a, b) =>
+        {
+            int cmp = a.TimelineStart.CompareTo(b.TimelineStart);
+            return cmp != 0 ? cmp : string.Compare(a.Id, b.Id, StringComparison.Ordinal);
+        });
         return result;
     }
 

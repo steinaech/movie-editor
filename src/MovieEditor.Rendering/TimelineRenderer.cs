@@ -399,7 +399,10 @@ public sealed class TimelineRenderer : IDisposable
             Clip fxClip = effectClips[i];
             if (fxClip.Effect is null || fxClip.Muted) continue;
             double opacity = FrameCompositor.ComputeFadeFactor(fxClip, timelineFlicks);
-            FrameCompositor.ApplyEffect(frame, fxClip.Effect, opacity, timelineFlicks);
+            double progress = fxClip.Duration > 0
+                ? Math.Clamp((double)(timelineFlicks - fxClip.TimelineStart) / fxClip.Duration, 0.0, 1.0)
+                : 0.5;
+            FrameCompositor.ApplyEffect(frame, fxClip.Effect, opacity, timelineFlicks, progress);
         }
     }
 

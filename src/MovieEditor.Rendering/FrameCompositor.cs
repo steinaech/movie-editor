@@ -92,6 +92,9 @@ public static class FrameCompositor
         double smoothP = linearP * linearP * (3.0 - 2.0 * linearP);
         double p = Math.Clamp(linearP + (smoothP - linearP) * easeAmount, 0.0, 1.0);
 
+        if (ClassicTransitionKernels.TryBlend(a, b, p, config))
+            return;
+
         switch (config.Kind)
         {
             case TransitionType.FadeThroughBlack:
@@ -270,13 +273,22 @@ public static class FrameCompositor
         ApplyEffect(frame, EffectCatalog.CreateDefault(effect), 1.0, framePtsFlicks);
 
     /// <summary>
-    /// Applies a data-driven EffectConfig with adjustable parameters and optional fade opacity [0..1].
+    /// Applies a data-driven EffectConfig with adjustable parameters, optional fade opacity [0..1],
+    /// and normalized clip progress [0..1] for animated effects (Hue Cycle, 3D Ripple, Spin 360, Pan &amp; Zoom, Fades).
     /// Deterministic per framePtsFlicks so live preview and MP4 export match identically.
     /// </summary>
-    public static void ApplyEffect(VideoFrame frame, EffectConfig config, double fadeOpacity, long framePtsFlicks)
+    public static void ApplyEffect(
+        VideoFrame frame,
+        EffectConfig config,
+        double fadeOpacity,
+        long framePtsFlicks,
+        double clipProgress = 0.5)
     {
         double fade = Math.Clamp(fadeOpacity, 0.0, 1.0);
         if (fade <= 0.001) return;
+
+        if (ClassicEffectKernels.TryApply(frame, config, fade, framePtsFlicks, Math.Clamp(clipProgress, 0.0, 1.0)))
+            return;
 
         byte[] d = frame.Data;
         int w = frame.Width;

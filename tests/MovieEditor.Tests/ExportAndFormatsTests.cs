@@ -566,6 +566,74 @@ public class ExportAndFormatsTests(TestMediaFixture fixture, ITestOutputHelper o
         return (double)sum / Math.Max(1, count);
     }
 
+    [Fact]
+    public void AllClassicMovieMakerTransitionsAndEffects_RenderCleanlyAndMatchWmmGuids()
+    {
+        // Build two distinct 96x64 gradient/checker test frames
+        VideoFrame MakePattern(bool second)
+        {
+            var f = new VideoFrame(96, 64);
+            for (int y = 0; y < f.Height; y++)
+            {
+                for (int x = 0; x < f.Width; x++)
+                {
+                    int idx = y * f.Stride + x * 4;
+                    bool sq = ((x / 8 + y / 8) & 1) == 0;
+                    if (!second)
+                    {
+                        f.Data[idx] = (byte)(sq ? 210 : 90);
+                        f.Data[idx + 1] = (byte)(50 + y * 2);
+                        f.Data[idx + 2] = 35;
+                    }
+                    else
+                    {
+                        f.Data[idx] = 30;
+                        f.Data[idx + 1] = (byte)(sq ? 170 : 60);
+                        f.Data[idx + 2] = (byte)(140 + x);
+                    }
+                    f.Data[idx + 3] = 255;
+                }
+            }
+            return f;
+        }
+
+        // 1. Every single classic WMM transition preset must render cleanly and modify pixels at p=0.50
+        Assert.True(TransitionCatalog.Presets.Count >= 63);
+        foreach (TransitionPreset preset in TransitionCatalog.Presets)
+        {
+            VideoFrame a = MakePattern(false);
+            VideoFrame origA = MakePattern(false);
+            VideoFrame b = MakePattern(true);
+            double p = preset.Config.Kind == TransitionType.FadeThroughBlack ? 0.35 : 0.50;
+            FrameCompositor.BlendTransitionInPlace(a, b, p, preset.Config);
+            double diffFromA = MeanAbsoluteRgbDiff(a, origA);
+            Assert.True(diffFromA > 1.0, $"Transition preset '{preset.DisplayName}' left frame unchanged at p={p}.");
+        }
+
+        // 2. Every single classic WMM effect preset must render cleanly and modify pixels
+        Assert.True(EffectCatalog.Presets.Count >= 47);
+        foreach (EffectPreset preset in EffectCatalog.Presets)
+        {
+            VideoFrame f = MakePattern(true);
+            VideoFrame orig = MakePattern(true);
+            double progress = preset.Config.Kind == VideoEffectKind.Rotate && preset.Config.GetParam("spinTurns") > 0
+                ? 0.25 : 0.50;
+            FrameCompositor.ApplyEffect(f, preset.Config, 1.0, Flicks.PerSecond, progress);
+            double diff = MeanAbsoluteRgbDiff(f, orig);
+            Assert.True(diff > 0.5, $"Effect preset '{preset.DisplayName}' left frame unchanged.");
+        }
+
+        // 3. Verify direct WMM 6.0 GUID lookups from PipeTran.dll catalog
+        Assert.Equal(TransitionType.Heart, TransitionCatalog.TryCreateFromWmmGuid("Heart")?.Kind);
+        Assert.Equal(TransitionType.Shatter, TransitionCatalog.TryCreateFromWmmGuid("Shatter, Up Left")?.Kind);
+        Assert.Equal(TransitionType.PageCurl, TransitionCatalog.TryCreateFromWmmGuid("Page Curl, Up Right")?.Kind);
+        Assert.Equal(TransitionType.Whirlwind, TransitionCatalog.TryCreateFromWmmGuid("Whirlwind from top")?.Kind);
+        Assert.Equal(VideoEffectKind.FilmAge, EffectCatalog.TryCreateFromWmmGuid("Film Age, Oldest")?.Kind);
+        Assert.Equal(VideoEffectKind.Watercolor, EffectCatalog.TryCreateFromWmmGuid("Watercolor")?.Kind);
+        Assert.Equal(VideoEffectKind.Ripple, EffectCatalog.TryCreateFromWmmGuid("3D Ripple")?.Kind);
+        Assert.Equal(VideoEffectKind.PanZoom, EffectCatalog.TryCreateFromWmmGuid("Zoom In, to Upper Right")?.Kind);
+    }
+
     private static double MeanAbsoluteRgbDiff(VideoFrame a, VideoFrame b)
     {
         long sum = 0;

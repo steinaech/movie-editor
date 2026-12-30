@@ -34,6 +34,8 @@ public partial class MainWindow : Window
     private bool _isDirty;
 
     private readonly ObservableCollection<MediaBinItem> _mediaBinItems = [];
+    private List<TransitionGalleryItem> _allTransitionItems = [];
+    private List<EffectGalleryItem> _allEffectItems = [];
     private Point _mediaDragStart;
     private bool _mediaDragArmed;
 
@@ -292,7 +294,9 @@ public partial class MainWindow : Window
 
         Timeline.Project = _project;
         Timeline.PlayheadFlicks = clamped;
+        Timeline.InvalidateMeasure();
         Timeline.InvalidateVisual();
+        SyncMediaBinWithProject();
         SyncTimelineScrollBar();
         UpdateUndoRedoUi();
         RefreshClipInspector();
@@ -416,6 +420,38 @@ public partial class MainWindow : Window
         EmptyMediaHint.Visibility = _mediaBinItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (errors.Count > 0)
             StatusText.Text = $"Imported {addedMedia.Count} file(s); skipped: {string.Join("; ", errors)}";
+    }
+
+    private void SyncMediaBinWithProject()
+    {
+        bool same = _mediaBinItems.Count == _project.Media.Count;
+        if (same)
+        {
+            for (int i = 0; i < _project.Media.Count; i++)
+            {
+                if (_mediaBinItems[i].MediaId != _project.Media[i].Id)
+                {
+                    same = false;
+                    break;
+                }
+            }
+        }
+        if (same) return;
+
+        var existingThumbs = _mediaBinItems.ToDictionary(x => x.MediaId, x => x.Thumbnail);
+        _mediaBinItems.Clear();
+        foreach (MediaItem media in _project.Media)
+        {
+            var binItem = new MediaBinItem(media);
+            if (existingThumbs.TryGetValue(media.Id, out BitmapSource? thumb) && thumb is not null)
+                binItem.Thumbnail = thumb;
+            else if (!media.IsMissing)
+                LoadMediaAssetsAsync(media);
+            _mediaBinItems.Add(binItem);
+        }
+
+        bool showMedia = CollectionsList.SelectedIndex == 0;
+        EmptyMediaHint.Visibility = showMedia && _mediaBinItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RebuildMediaBinFromProject()
@@ -619,8 +655,24 @@ public partial class MainWindow : Window
             bool isEffect = clip.Track == TrackKind.Effect;
             FillCropCheck.Visibility = isVideo ? Visibility.Visible : Visibility.Collapsed;
             UnlinkAudioButton.Visibility = !string.IsNullOrEmpty(clip.LinkedClipId) ? Visibility.Visible : Visibility.Collapsed;
-            ClearEffectsButton.Visibility = isVideo && clip.Effects.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ClearEffectsButton.Content = $"Clear FX ({clip.Effects.Count})";
+
+            // Show all Effects-track clips applied to this video clip (or the video clip owning this effect)
+            Clip? ownerVideo = isVideo
+                ? clip
+                : (isEffect
+                    ? (!string.IsNullOrEmpty(clip.TargetVideoClipId)
+                        ? _project.FindClip(clip.TargetVideoClipId)
+                        : _project.FindVideoClipAt(clip.TimelineStart + clip.Duration / 2))
+                    : null);
+            IReadOnlyList<Clip> appliedTrackEffects = ownerVideo is not null
+                ? _project.GetEffectClipsForVideoClip(ownerVideo)
+                : [];
+            int totalFxCount = (ownerVideo?.Effects.Count ?? 0) + appliedTrackEffects.Count;
+
+            ClearEffectsButton.Visibility = isVideo && totalFxCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ClearEffectsButton.Content = $"Clear FX ({totalFxCount})";
+            RefreshAppliedEffectsChips(appliedTrackEffects, isEffect ? clip.Id : null);
+
             EditTitleButton.Visibility = isTitle ? Visibility.Visible : Visibility.Collapsed;
             ClipVolumeSlider.IsEnabled = !isTitle && !isEffect;
 
@@ -658,6 +710,101 @@ public partial class MainWindow : Window
         finally
         {
             _suppressInspectorEvents = false;
+        }
+    }
+
+    private void RefreshAppliedEffectsChips(IReadOnlyList<Clip> effectClips, string? selectedEffectId)
+    {
+        AppliedEffectsWrap.Children.Clear();
+        if (effectClips.Count == 0)
+        {
+            AppliedEffectsPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AppliedEffectsPanel.Visibility = Visibility.Visible;
+        foreach (Clip fx in effectClips)
+        {
+            bool isActive = fx.Id == selectedEffectId;
+            string label = fx.Effect?.FormatSummary() ?? "Effect";
+            if (fx.Muted) label += " [Off]";
+
+            var pill = new Border
+            {
+                Background = isActive
+                    ? new SolidColorBrush(Color.FromRgb(224, 231, 255))
+                    : new SolidColorBrush(Color.FromRgb(255, 255, 255)),
+                BorderBrush = isActive
+                    ? new SolidColorBrush(Color.FromRgb(79, 70, 229))
+                    : new SolidColorBrush(Color.FromRgb(199, 210, 254)),
+                BorderThickness = new Thickness(isActive ? 1.5 : 1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(6, 1, 3, 1),
+                Margin = new Thickness(0, 1, 4, 1),
+                Cursor = Cursors.Hand,
+                ToolTip = "Click to select and adjust, double-click to open Effect Editor, or click × to remove"
+            };
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+            var textBtn = new TextBlock
+            {
+                Text = $"★ {label}",
+                FontSize = 11,
+                FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = fx.Muted
+                    ? new SolidColorBrush(Color.FromRgb(100, 116, 139))
+                    : new SolidColorBrush(Color.FromRgb(49, 46, 129)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0)
+            };
+
+            string capturedId = fx.Id;
+            pill.MouseLeftButtonDown += (_, args) =>
+            {
+                if (args.ClickCount >= 2)
+                {
+                    Clip? target = _project.FindClip(capturedId);
+                    if (target is not null)
+                    {
+                        Timeline.SelectedClipId = capturedId;
+                        RefreshClipInspector();
+                        EditEffectClip(target);
+                    }
+                }
+                else
+                {
+                    Timeline.SelectedClipId = capturedId;
+                    RefreshClipInspector();
+                }
+                args.Handled = true;
+            };
+
+            var removeBtn = new Button
+            {
+                Content = "×",
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(4, 0, 4, 0),
+                Margin = new Thickness(0),
+                MinWidth = 16,
+                MinHeight = 16,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+                ToolTip = $"Remove {label}",
+                Cursor = Cursors.Hand
+            };
+            removeBtn.Click += (_, args) =>
+            {
+                args.Handled = true;
+                ExecuteEditCommand(new DeleteClipCommand(capturedId, closeUp: false));
+            };
+
+            row.Children.Add(textBtn);
+            row.Children.Add(removeBtn);
+            pill.Child = row;
+            AppliedEffectsWrap.Children.Add(pill);
         }
     }
 
@@ -713,12 +860,17 @@ public partial class MainWindow : Window
             CrossfadeRegion cf = trans.Value;
             menu.Items.Add(MakeMenuItem("Edit Transition Parameters...", () => EditTransitionRegion(cf)));
             menu.Items.Add(new Separator());
-            var typeMenu = new MenuItem { Header = $"Transition Type ({SetTransitionCommand.FormatTransitionName(cf.Kind)})" };
-            foreach (TransitionType kind in Enum.GetValues<TransitionType>())
+            var typeMenu = new MenuItem { Header = $"Transition Type ({cf.EffectiveConfig.FormatLabel(cf.Duration)})" };
+            foreach (var group in TransitionCatalog.Presets.GroupBy(p => p.Category))
             {
-                string check = kind == cf.Kind ? "✓ " : "   ";
-                typeMenu.Items.Add(MakeMenuItem($"{check}{SetTransitionCommand.FormatTransitionName(kind)}",
-                    () => ExecuteEditCommand(new SetTransitionCommand(cf.IncomingClip.Id, kind))));
+                var catMenu = new MenuItem { Header = group.Key };
+                foreach (TransitionPreset preset in group)
+                {
+                    TransitionConfig presetCfg = preset.Config.Clone();
+                    catMenu.Items.Add(MakeMenuItem(preset.DisplayName,
+                        () => ExecuteEditCommand(new SetTransitionCommand(cf.IncomingClip.Id, presetCfg.Kind, config: presetCfg))));
+                }
+                typeMenu.Items.Add(catMenu);
             }
             menu.Items.Add(typeMenu);
 
@@ -764,11 +916,17 @@ public partial class MainWindow : Window
                         () => ExecuteEditCommand(new UpdateClipPropertiesCommand(clip.Id, fillAndCrop: !clip.FillAndCrop, description: "Toggle Fill and Crop"))));
 
                     var fxMenu = new MenuItem { Header = "Add Effect on Effects Track" };
-                    foreach (VideoEffectKind fx in Enum.GetValues<VideoEffectKind>())
+                    foreach (var group in EffectCatalog.Presets.GroupBy(p => p.Category))
                     {
-                        fxMenu.Items.Add(MakeMenuItem(
-                            AddClipEffectCommand.FormatEffectName(fx),
-                            () => AddEffectToEffectsTrack(fx, clip.TimelineStart, clip.Duration, clip.Id)));
+                        var catMenu = new MenuItem { Header = group.Key };
+                        foreach (EffectPreset preset in group)
+                        {
+                            EffectConfig presetCfg = preset.Config.Clone();
+                            catMenu.Items.Add(MakeMenuItem(
+                                preset.DisplayName,
+                                () => AddEffectToEffectsTrack(presetCfg, clip.TimelineStart, clip.Duration, clip.Id)));
+                        }
+                        fxMenu.Items.Add(catMenu);
                     }
                     menu.Items.Add(fxMenu);
                 }
@@ -1094,6 +1252,13 @@ public partial class MainWindow : Window
 
     private void DeleteSelected_Click(object sender, RoutedEventArgs e)
     {
+        // If focus is in the Imported Media bin and a media item is selected, remove it from the project
+        if (MediaGrid.IsKeyboardFocusWithin && MediaGrid.SelectedItem is MediaBinItem)
+        {
+            RemoveSelectedMedia_Click(sender, e);
+            return;
+        }
+
         CrossfadeRegion? trans = GetSelectedTransition();
         if (trans.HasValue)
         {
@@ -1336,33 +1501,76 @@ public partial class MainWindow : Window
 
     private void PopulateTransitionsAndEffectsGalleries()
     {
-        const int w = 128, h = 68;
+        _allTransitionItems = TransitionCatalog.Presets
+            .Select(p => new TransitionGalleryItem(p.Config.Clone(), p.DisplayName, p.Category))
+            .ToList();
+        _allEffectItems = EffectCatalog.Presets
+            .Select(p => new EffectGalleryItem(p.Config.Clone(), p.DisplayName, p.Category))
+            .ToList();
 
-        // Generate real transition preview tiles (blue-teal scene A -> warm orange-amber scene B at 50% progress)
-        var transItems = new List<TransitionGalleryItem>();
-        foreach (TransitionType kind in Enum.GetValues<TransitionType>())
-        {
-            var frameA = BuildSampleSceneFrame(w, h, warm: false);
-            var frameB = BuildSampleSceneFrame(w, h, warm: true);
-            double sampleProgress = kind == TransitionType.FadeThroughBlack ? 0.35 : 0.50;
-            FrameCompositor.BlendTransitionInPlace(frameA, frameB, sampleProgress, kind);
-            var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, frameA.Data, frameA.Stride);
-            bmp.Freeze();
-            transItems.Add(new TransitionGalleryItem(kind, SetTransitionCommand.FormatTransitionName(kind), bmp));
-        }
-        TransitionsGrid.ItemsSource = transItems;
+        TransitionsHeaderText.Text = $"Transitions ({_allTransitionItems.Count})";
+        EffectsHeaderText.Text = $"Effects ({_allEffectItems.Count})";
+        TransitionsGrid.ItemsSource = _allTransitionItems;
+        EffectsGrid.ItemsSource = _allEffectItems;
 
-        // Generate real effect preview tiles on a vibrant flower/sunburst-inspired sample card (a la Movie Maker 6!)
-        var fxItems = new List<EffectGalleryItem>();
-        foreach (VideoEffectKind fx in Enum.GetValues<VideoEffectKind>())
+        // Render crisp live preview thumbnails off the UI thread so startup remains instant
+        var transSnapshot = _allTransitionItems.ToList();
+        var fxSnapshot = _allEffectItems.ToList();
+        Task.Run(() =>
         {
-            var sample = BuildSampleSceneFrame(w, h, warm: true);
-            FrameCompositor.ApplySingleEffect(sample, fx, Flicks.FromSeconds(1.0));
-            var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, sample.Data, sample.Stride);
-            bmp.Freeze();
-            fxItems.Add(new EffectGalleryItem(fx, AddClipEffectCommand.FormatEffectName(fx), bmp));
-        }
-        EffectsGrid.ItemsSource = fxItems;
+            const int w = 96;
+            const int h = 54;
+            VideoFrame baseA = BuildSampleSceneFrame(w, h, warm: false);
+            VideoFrame baseB = BuildSampleSceneFrame(w, h, warm: true);
+
+            foreach (var item in transSnapshot)
+            {
+                var frameA = new VideoFrame(w, h);
+                var frameB = new VideoFrame(w, h);
+                Buffer.BlockCopy(baseA.Data, 0, frameA.Data, 0, baseA.Data.Length);
+                Buffer.BlockCopy(baseB.Data, 0, frameB.Data, 0, baseB.Data.Length);
+                double sampleP = item.Config.Kind == TransitionType.FadeThroughBlack ? 0.35 : 0.50;
+                FrameCompositor.BlendTransitionInPlace(frameA, frameB, sampleP, item.Config);
+                var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, frameA.Data, frameA.Stride);
+                bmp.Freeze();
+                Dispatcher.BeginInvoke(() => item.Thumbnail = bmp);
+            }
+
+            foreach (var item in fxSnapshot)
+            {
+                var sample = new VideoFrame(w, h);
+                Buffer.BlockCopy(baseB.Data, 0, sample.Data, 0, baseB.Data.Length);
+                double sampleProgress = item.Config.Kind == VideoEffectKind.FadeColor ? 0.45
+                    : (item.Config.Kind == VideoEffectKind.Rotate && item.Config.GetParam("spinTurns") > 0 ? 0.12
+                    : (item.Config.Kind == VideoEffectKind.HueCycle ? 0.35 : 0.65));
+                FrameCompositor.ApplyEffect(sample, item.Config, 1.0, Flicks.FromSeconds(1.0), sampleProgress);
+                var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, sample.Data, sample.Stride);
+                bmp.Freeze();
+                Dispatcher.BeginInvoke(() => item.Thumbnail = bmp);
+            }
+        });
+    }
+
+    private void TransitionsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        string q = TransitionsSearchBox.Text.Trim();
+        TransitionsGrid.ItemsSource = string.IsNullOrEmpty(q)
+            ? _allTransitionItems
+            : _allTransitionItems.Where(t =>
+                t.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                t.Category.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private void EffectsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        string q = EffectsSearchBox.Text.Trim();
+        EffectsGrid.ItemsSource = string.IsNullOrEmpty(q)
+            ? _allEffectItems
+            : _allEffectItems.Where(fx =>
+                fx.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                fx.Category.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     private static VideoFrame BuildSampleSceneFrame(int w, int h, bool warm)
@@ -1420,7 +1628,7 @@ public partial class MainWindow : Window
         _mediaDragArmed = false;
         if (TransitionsGrid.SelectedItem is TransitionGalleryItem item)
         {
-            DragDrop.DoDragDrop(TransitionsGrid, new DataObject("MovieEditor.TransitionType", item.Kind), DragDropEffects.Copy);
+            DragDrop.DoDragDrop(TransitionsGrid, new DataObject("MovieEditor.TransitionConfig", item.Config.Clone()), DragDropEffects.Copy);
         }
     }
 
@@ -1433,7 +1641,7 @@ public partial class MainWindow : Window
         _mediaDragArmed = false;
         if (EffectsGrid.SelectedItem is EffectGalleryItem item)
         {
-            DragDrop.DoDragDrop(EffectsGrid, new DataObject("MovieEditor.VideoEffect", item.Kind), DragDropEffects.Copy);
+            DragDrop.DoDragDrop(EffectsGrid, new DataObject("MovieEditor.EffectConfig", item.Config.Clone()), DragDropEffects.Copy);
         }
     }
 
@@ -1469,10 +1677,10 @@ public partial class MainWindow : Window
         }
 
         if (targetIncoming is null) return;
-        ApplyTransitionToIncomingClip(targetIncoming, item.Kind);
+        ApplyTransitionToIncomingClip(targetIncoming, item.Config.Clone());
     }
 
-    private void Timeline_TransitionDropped(TransitionType kind, long dropTimeFlicks)
+    private void Timeline_TransitionDropped(TransitionConfig config, long dropTimeFlicks)
     {
         var videos = _project.GetVideoClipsOrdered();
         if (videos.Count < 2)
@@ -1482,7 +1690,7 @@ public partial class MainWindow : Window
         }
 
         Clip targetIncoming = FindNearestIncomingClipForTransition(videos, dropTimeFlicks);
-        ApplyTransitionToIncomingClip(targetIncoming, kind);
+        ApplyTransitionToIncomingClip(targetIncoming, config);
     }
 
     private static Clip FindNearestIncomingClipForTransition(IReadOnlyList<Clip> orderedVideos, long timeFlicks)
@@ -1501,15 +1709,18 @@ public partial class MainWindow : Window
         return best;
     }
 
-    private void ApplyTransitionToIncomingClip(Clip incoming, TransitionType kind)
+    private void ApplyTransitionToIncomingClip(Clip incoming, TransitionConfig config)
     {
         if (!Timeline.VideoExpanded) Timeline.VideoExpanded = true;
         var existing = _project.GetCrossfades().FirstOrDefault(cf => cf.IncomingClip.Id == incoming.Id);
         long? desiredOverlap = existing.Duration > 0 ? null : Flicks.FromSeconds(1.0);
-        ExecuteEditCommand(new SetTransitionCommand(incoming.Id, kind, desiredOverlap));
+        ExecuteEditCommand(new SetTransitionCommand(incoming.Id, config.Kind, desiredOverlap, config));
         Timeline.SelectedTransitionIncomingClipId = incoming.Id;
         RefreshClipInspector();
-        StatusText.Text = $"Applied {SetTransitionCommand.FormatTransitionName(kind)} — click or double-click the transition bar to tweak its settings.";
+        string label = !string.IsNullOrWhiteSpace(config.PresetName)
+            ? config.PresetName!
+            : SetTransitionCommand.FormatTransitionName(config.Kind);
+        StatusText.Text = $"Applied {label} — click or double-click the transition bar to tweak its settings.";
     }
 
     private void RefreshTransitionInspector(CrossfadeRegion cf)
@@ -1704,19 +1915,23 @@ public partial class MainWindow : Window
 
         long now = _engine?.CurrentTimeFlicks ?? 0;
         Clip? sel = GetSelectedClip();
-        Clip? videoClip = sel?.Track == TrackKind.Video ? sel : _project.FindVideoClipAt(now);
+        Clip? videoClip = sel?.Track == TrackKind.Video
+            ? sel
+            : (sel?.Track == TrackKind.Effect && !string.IsNullOrEmpty(sel.TargetVideoClipId)
+                ? _project.FindClip(sel.TargetVideoClipId)
+                : _project.FindVideoClipAt(now));
 
         if (videoClip is not null)
         {
-            AddEffectToEffectsTrack(item.Kind, videoClip.TimelineStart, videoClip.Duration, videoClip.Id);
+            AddEffectToEffectsTrack(item.Config.Clone(), videoClip.TimelineStart, videoClip.Duration, videoClip.Id);
         }
         else
         {
-            AddEffectToEffectsTrack(item.Kind, now, Project.DefaultEffectDuration, null);
+            AddEffectToEffectsTrack(item.Config.Clone(), now, Project.DefaultEffectDuration, null);
         }
     }
 
-    private void Timeline_EffectDropped(VideoEffectKind fx, string? targetVideoClipId, long dropTimeFlicks)
+    private void Timeline_EffectDropped(EffectConfig fx, string? targetVideoClipId, long dropTimeFlicks)
     {
         Clip? videoClip = targetVideoClipId is not null ? _project.FindClip(targetVideoClipId) : null;
         if (videoClip is not null && videoClip.Track == TrackKind.Video)
@@ -1729,18 +1944,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AddEffectToEffectsTrack(VideoEffectKind kind, long startFlicks, long durationFlicks, string? targetVideoClipId = null)
+    private void AddEffectToEffectsTrack(EffectConfig config, long startFlicks, long durationFlicks, string? targetVideoClipId = null)
     {
         if (!Timeline.VideoExpanded) Timeline.VideoExpanded = true;
 
-        AddClipCommand cmd = EffectTrackHelper.CreateAddEffectClip(_project, kind, startFlicks, durationFlicks, targetVideoClipId);
+        AddClipCommand cmd = EffectTrackHelper.CreateAddEffectClip(_project, config, startFlicks, durationFlicks, targetVideoClipId);
         ExecuteEditCommand(cmd);
         if (cmd.AddedClipIds.Count > 0)
         {
             Timeline.SelectedClipId = cmd.AddedClipIds[0];
             RefreshClipInspector();
         }
-        StatusText.Text = $"Added {AddClipEffectCommand.FormatEffectName(kind)} to Effects track — drag the slider or double-click to adjust settings.";
+        string label = !string.IsNullOrWhiteSpace(config.PresetName)
+            ? config.PresetName!
+            : AddClipEffectCommand.FormatEffectName(config.Kind);
+        StatusText.Text = $"Added {label} to Effects track — drag the slider or double-click to adjust settings.";
     }
 
     private void EditSelectedEffect_Click(object sender, RoutedEventArgs e)
@@ -1833,7 +2051,9 @@ public partial class MainWindow : Window
     private void ClearEffects_Click(object sender, RoutedEventArgs e)
     {
         Clip? clip = GetSelectedClip();
-        if (clip is null || clip.Effects.Count == 0) return;
+        if (clip is null) return;
+        bool hasAny = clip.Effects.Count > 0 || (clip.Track == TrackKind.Video && _project.GetEffectClipsForVideoClip(clip).Count > 0);
+        if (!hasAny) return;
         ExecuteEditCommand(new ClearClipEffectsCommand(clip.Id));
     }
 
@@ -1845,6 +2065,65 @@ public partial class MainWindow : Window
             if (media is not null)
                 ExecuteEditCommand(TimelineEditRules.CreateAddMediaToTimelineCommand(_project, media));
         }
+    }
+
+    private void RemoveSelectedMedia_Click(object sender, RoutedEventArgs e)
+    {
+        if (MediaGrid.SelectedItem is not MediaBinItem item)
+        {
+            StatusText.Text = "Select an imported media item first.";
+            return;
+        }
+        RemoveMediaFromProject(item.MediaId);
+    }
+
+    private void RemoveMediaFromProject(string mediaId)
+    {
+        MediaItem? media = _project.FindMedia(mediaId);
+        if (media is null) return;
+
+        int usedClips = _project.Clips.Count(c => c.MediaId == mediaId && c.Track != TrackKind.Audio);
+        if (usedClips > 0)
+        {
+            var res = MessageBox.Show(
+                this,
+                $"Remove \"{media.DisplayName}\" from this project?\n\nThis will also remove {usedClips} clip(s) using it from the timeline. (Your original file on disk is not touched, and you can Undo with Ctrl+Z.)",
+                "Remove Media from Project",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (res != MessageBoxResult.Yes) return;
+        }
+
+        if (Timeline.SelectedClipId is not null && _project.FindClip(Timeline.SelectedClipId)?.MediaId == mediaId)
+            Timeline.SelectedClipId = null;
+
+        ExecuteEditCommand(new RemoveMediaItemCommand(media.Id, media.DisplayName));
+    }
+
+    private void MediaGrid_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        // Select the item under the cursor on right-click
+        DependencyObject? dep = e.OriginalSource as DependencyObject;
+        while (dep is not null && dep is not ListBoxItem)
+            dep = VisualTreeHelper.GetParent(dep);
+
+        if (dep is ListBoxItem lbi)
+            lbi.IsSelected = true;
+
+        if (MediaGrid.SelectedItem is not MediaBinItem item) return;
+        MediaItem? media = _project.FindMedia(item.MediaId);
+        if (media is null) return;
+
+        var menu = new ContextMenu();
+        menu.Items.Add(MakeMenuItem("Add to Timeline", () =>
+            ExecuteEditCommand(TimelineEditRules.CreateAddMediaToTimelineCommand(_project, media))));
+        if (media.IsMissing)
+            menu.Items.Add(MakeMenuItem("Find Missing File...", () => RelinkMediaItem(media)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MakeMenuItem("Remove from Project (Del)", () => RemoveMediaFromProject(media.Id)));
+        menu.PlacementTarget = MediaGrid;
+        menu.IsOpen = true;
+        e.Handled = true;
     }
 
     private void MediaGrid_DoubleClick(object sender, MouseButtonEventArgs e) => AddSelectedMediaToTimeline_Click(sender, e);
@@ -2186,8 +2465,35 @@ public partial class MainWindow : Window
         DisposePlayback();
     }
 
-    private sealed record TransitionGalleryItem(TransitionType Kind, string Name, BitmapSource Thumbnail);
-    private sealed record EffectGalleryItem(VideoEffectKind Kind, string Name, BitmapSource Thumbnail);
+    private sealed class TransitionGalleryItem(TransitionConfig config, string name, string category) : System.ComponentModel.INotifyPropertyChanged
+    {
+        private BitmapSource? _thumbnail;
+        public TransitionConfig Config { get; } = config;
+        public string Name { get; } = name;
+        public string Category { get; } = category;
+        public string ToolTip => $"{Name} ({Category})";
+        public BitmapSource? Thumbnail
+        {
+            get => _thumbnail;
+            set { _thumbnail = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Thumbnail))); }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class EffectGalleryItem(EffectConfig config, string name, string category) : System.ComponentModel.INotifyPropertyChanged
+    {
+        private BitmapSource? _thumbnail;
+        public EffectConfig Config { get; } = config;
+        public string Name { get; } = name;
+        public string Category { get; } = category;
+        public string ToolTip => $"{Name} ({Category})";
+        public BitmapSource? Thumbnail
+        {
+            get => _thumbnail;
+            set { _thumbnail = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Thumbnail))); }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
 
     private sealed class MediaBinItem : System.ComponentModel.INotifyPropertyChanged
     {
